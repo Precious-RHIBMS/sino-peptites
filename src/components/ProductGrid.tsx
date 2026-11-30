@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useProductImageUrls } from '../lib/storage';
 import { Category, Product } from '../types';
-import { SafeImage } from './SafeImage';
+import { ProductImageSkeleton, SafeImage } from './SafeImage';
 
 export type SortOption = 'featured' | 'price-asc' | 'price-desc';
 
@@ -115,10 +115,11 @@ export function ProductGrid({
   );
 
   const productImagePaths = useMemo(
-    () => products.map((product) => product.image).filter(Boolean),
-    [products]
+    () => paginatedProducts.map((product) => product.image).filter(Boolean),
+    [paginatedProducts]
   );
-  const { urls: storageImageUrls } = useProductImageUrls(productImagePaths);
+  const { urls: storageImageUrls, isLoading: isImagesLoading } =
+    useProductImageUrls(productImagePaths);
   const hasFilters = activeCategory !== 'all' || searchQuery.trim().length > 0;
 
   const handlePageChange = (nextPage: number) => {
@@ -287,8 +288,11 @@ export function ProductGrid({
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
               {paginatedProducts.map((product) => {
                 const priceInfo = getPriceDisplay(product);
-                const frameBg = product.imageBg === 'dark' ? 'bg-[#080C12]' : 'bg-white';
+                const skeletonTone = product.imageBg === 'dark' ? 'dark' : 'light';
+                const frameBg = skeletonTone === 'dark' ? 'bg-[#080C12]' : 'bg-white';
                 const productImageSrc = storageImageUrls[product.image];
+                const isResolvingImage =
+                  productImageSrc === undefined || (isImagesLoading && !productImageSrc);
 
                 return (
                   <article
@@ -300,22 +304,20 @@ export function ProductGrid({
                       <button
                         type="button"
                         onClick={() => onSelectProduct(product)}
+                        aria-busy={isResolvingImage}
                         className={`block w-full aspect-[4/3] overflow-hidden p-2.5 ${frameBg} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E90FF]`}
                         aria-label={`Inspect ${product.name}`}
                       >
-                        {productImageSrc !== undefined ? (
+                        {isResolvingImage ? (
+                          <ProductImageSkeleton tone={skeletonTone} />
+                        ) : (
                           <SafeImage
                             src={productImageSrc}
                             alt={product.name}
                             fallbackTitle={product.name}
+                            showSkeleton
+                            skeletonTone={skeletonTone}
                             className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
-                          />
-                        ) : (
-                          <div
-                            className={`w-full h-full rounded-lg animate-pulse ${
-                              product.imageBg === 'dark' ? 'bg-white/10' : 'bg-slate-200'
-                            }`}
-                            aria-hidden="true"
                           />
                         )}
                       </button>

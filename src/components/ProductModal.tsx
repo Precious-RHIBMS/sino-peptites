@@ -5,7 +5,7 @@ import { useProductImageUrls } from '../lib/storage';
 import { Product, ProductVariant } from '../types';
 import { useDialogAccessibility } from '../utils/useDialogAccessibility';
 import { AdminImageUpload } from './AdminImageUpload';
-import { SafeImage } from './SafeImage';
+import { ProductImageSkeleton, SafeImage } from './SafeImage';
 
 interface ProductModalProps {
   product: Product | null;
@@ -62,7 +62,8 @@ export function ProductModal({
     ].filter(Boolean);
   }, [product, relatedProducts]);
 
-  const { urls: storageImageUrls } = useProductImageUrls(modalImagePaths);
+  const { urls: storageImageUrls, isLoading: isModalImagesLoading } =
+    useProductImageUrls(modalImagePaths);
 
   useDialogAccessibility(Boolean(product), dialogRef, closeButtonRef, onClose);
 
@@ -71,7 +72,8 @@ export function ProductModal({
   const activeVariant =
     product.variants.find((v) => v.id === selectedVariantId) ?? product.variants[0];
   const lineTotal = activeVariant.price * quantity;
-  const frameBg = product.imageBg === 'dark' ? 'bg-[#080C12]' : 'bg-white';
+  const skeletonTone = product.imageBg === 'dark' ? 'dark' : 'light';
+  const frameBg = skeletonTone === 'dark' ? 'bg-[#080C12]' : 'bg-white';
   const galleryImages =
     product.images && product.images.length > 0
       ? product.images
@@ -80,6 +82,8 @@ export function ProductModal({
         : [];
   const rawActiveImageSrc = galleryImages[activeImageIndex] ?? product.image;
   const activeImageSrc = rawActiveImageSrc ? storageImageUrls[rawActiveImageSrc] : '';
+  const isResolvingActiveImage =
+    activeImageSrc === undefined || (isModalImagesLoading && !activeImageSrc);
 
   const handleAdd = () => {
     onAddToCart(product, activeVariant, quantity);
@@ -120,20 +124,21 @@ export function ProductModal({
         <div className="grid grid-cols-1 md:grid-cols-12">
           {/* Left Image Panel */}
           <div className="md:col-span-5 bg-[#070E1A] flex flex-col justify-between border-b md:border-b-0 md:border-r border-white/10">
-            <div className={`aspect-[4/3] md:aspect-auto md:h-72 w-full overflow-hidden p-5 ${frameBg}`}>
-              {activeImageSrc !== undefined ? (
+            <div
+              className={`aspect-[4/3] md:aspect-auto md:h-72 w-full overflow-hidden p-5 ${frameBg}`}
+              aria-busy={isResolvingActiveImage}
+            >
+              {isResolvingActiveImage ? (
+                <ProductImageSkeleton tone={skeletonTone} />
+              ) : (
                 <SafeImage
                   src={activeImageSrc}
                   alt={product.name}
                   fallbackTitle={product.name}
+                  showSkeleton
+                  skeletonTone={skeletonTone}
+                  priority
                   className="w-full h-full object-contain"
-                />
-              ) : (
-                <div
-                  className={`w-full h-full rounded-lg animate-pulse ${
-                    product.imageBg === 'dark' ? 'bg-white/10' : 'bg-slate-200'
-                  }`}
-                  aria-hidden="true"
                 />
               )}
             </div>
@@ -146,6 +151,8 @@ export function ProductModal({
               >
                 {galleryImages.map((imgUrl, idx) => {
                   const thumbSrc = storageImageUrls[imgUrl];
+                  const isResolvingThumb =
+                    thumbSrc === undefined || (isModalImagesLoading && !thumbSrc);
                   return (
                     <button
                       key={`${imgUrl}-${idx}`}
@@ -153,25 +160,24 @@ export function ProductModal({
                       onClick={() => setActiveImageIndex(idx)}
                       aria-label={`View image ${idx + 1} of ${product.name}`}
                       aria-pressed={activeImageIndex === idx}
+                      aria-busy={isResolvingThumb}
                       className={`h-12 w-12 rounded-lg overflow-hidden p-1 shrink-0 border transition-colors ${frameBg} ${
                         activeImageIndex === idx
                           ? 'border-[#1E90FF] ring-2 ring-[#1E90FF]/40'
                           : 'border-white/15 opacity-75 hover:opacity-100'
                       }`}
                     >
-                      {thumbSrc !== undefined ? (
+                      {isResolvingThumb ? (
+                        <ProductImageSkeleton tone={skeletonTone} compact />
+                      ) : (
                         <SafeImage
                           src={thumbSrc}
                           alt={`${product.name} view ${idx + 1}`}
                           fallbackTitle={product.name}
+                          showSkeleton
+                          skeletonTone={skeletonTone}
+                          skeletonCompact
                           className="w-full h-full object-contain"
-                        />
-                      ) : (
-                        <div
-                          className={`w-full h-full rounded animate-pulse ${
-                            product.imageBg === 'dark' ? 'bg-white/10' : 'bg-slate-200'
-                          }`}
-                          aria-hidden="true"
                         />
                       )}
                     </button>
@@ -357,8 +363,11 @@ export function ProductModal({
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {relatedProducts.map((rel) => {
-                const relFrameBg = rel.imageBg === 'dark' ? 'bg-[#080C12]' : 'bg-white';
+                const relTone = rel.imageBg === 'dark' ? 'dark' : 'light';
+                const relFrameBg = relTone === 'dark' ? 'bg-[#080C12]' : 'bg-white';
                 const relImageSrc = storageImageUrls[rel.image];
+                const isResolvingRel =
+                  relImageSrc === undefined || (isModalImagesLoading && !relImageSrc);
                 const minPrice = Math.min(...rel.variants.map((v) => v.price));
                 return (
                   <button
@@ -367,20 +376,20 @@ export function ProductModal({
                     onClick={() => onSelectRelatedProduct?.(rel)}
                     className="group bg-[#0A1220] border border-white/10 hover:border-[#1E90FF]/50 rounded-xl overflow-hidden text-left transition-all flex flex-col"
                   >
-                    <div className={`aspect-[4/3] w-full overflow-hidden p-2 ${relFrameBg}`}>
-                      {relImageSrc !== undefined ? (
+                    <div
+                      className={`aspect-[4/3] w-full overflow-hidden p-2 ${relFrameBg}`}
+                      aria-busy={isResolvingRel}
+                    >
+                      {isResolvingRel ? (
+                        <ProductImageSkeleton tone={relTone} />
+                      ) : (
                         <SafeImage
                           src={relImageSrc}
                           alt={rel.name}
                           fallbackTitle={rel.name}
+                          showSkeleton
+                          skeletonTone={relTone}
                           className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div
-                          className={`w-full h-full rounded-md animate-pulse ${
-                            rel.imageBg === 'dark' ? 'bg-white/10' : 'bg-slate-200'
-                          }`}
-                          aria-hidden="true"
                         />
                       )}
                     </div>
