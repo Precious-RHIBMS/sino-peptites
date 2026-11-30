@@ -7,6 +7,7 @@ import {
   getFirestore,
   initializeFirestore,
 } from 'firebase/firestore';
+import { FirebaseStorage, getStorage } from 'firebase/storage';
 
 interface FirebaseWebConfig {
   apiKey: string;
@@ -58,10 +59,12 @@ export const isFirebaseConfigured = Boolean(
 );
 
 export const configuredProjectId = firebaseConfig.projectId || null;
+export const configuredStorageBucket = firebaseConfig.storageBucket || null;
 
 let initializedApp: FirebaseApp | null = null;
 let initializedAuth: Auth | null = null;
 let initializedDb: Firestore | null = null;
+let initializedStorage: FirebaseStorage | null = null;
 
 if (isFirebaseConfigured) {
   initializedApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -84,11 +87,20 @@ if (isFirebaseConfigured) {
       ? getFirestore(initializedApp, customDbId)
       : getFirestore(initializedApp);
   }
+
+  if (firebaseConfig.storageBucket) {
+    try {
+      initializedStorage = getStorage(initializedApp);
+    } catch {
+      initializedStorage = null;
+    }
+  }
 }
 
 export const firebaseApp: FirebaseApp | null = initializedApp;
 export const auth: Auth | null = initializedAuth;
 export const db: Firestore | null = initializedDb;
+export const storage: FirebaseStorage | null = initializedStorage;
 
 /**
  * Validates initial Firestore server connectivity on application boot when configured.

@@ -7,12 +7,14 @@ import { CategoryGrid } from './components/CategoryGrid';
 import { CheckoutView } from './components/CheckoutView';
 import { CookieBanner } from './components/CookieBanner';
 import { Footer } from './components/Footer';
+import { GeminiChatWidget } from './components/GeminiChatWidget';
 import { Hero } from './components/Hero';
 import { Navbar } from './components/Navbar';
 import { PolicyModal } from './components/PolicyModal';
 import { ProductGrid, SortOption } from './components/ProductGrid';
 import { ProductModal } from './components/ProductModal';
 import { StoryAndCertificates } from './components/StoryAndCertificates';
+import { TelegramSupportButton } from './components/TelegramSupportButton';
 import { TestimonialsSection } from './components/TestimonialsSection';
 import { useAuth } from './context/AuthContext';
 import { CATEGORIES, CERTIFICATES, PRODUCTS, STORE_CONFIG, TESTIMONIALS } from './products.js';
@@ -433,6 +435,12 @@ export default function App() {
 
       {/* 12. Dismissible Cookie Banner */}
       <CookieBanner onOpenPrivacy={setActivePolicy} />
+
+      {/* 13. Floating Telegram Customer Support */}
+      <TelegramSupportButton />
+
+      {/* 14. Multi-Turn Gemini Research & Storefront Assistant */}
+      <GeminiChatWidget />
     </div>
   );
 }

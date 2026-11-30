@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
@@ -19,6 +20,7 @@ import {
   resendVerificationEmail,
 } from '../services/authService';
 import {
+  ADMIN_OWNER_EMAIL,
   getCustomerProfile,
   getPublicWebsiteSettings,
   getUserPreferences,
@@ -56,6 +58,7 @@ interface AuthContextValue {
   websiteSettings: WebsiteSettings | null;
   supportMessages: SupportMessage[];
   authReady: boolean;
+  isAdmin: boolean;
   isBusy: boolean;
   error: string | null;
   clearError: () => void;
@@ -97,6 +100,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isBusy, setIsBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
+  const currentAuthUidRef = useRef<string | null>(null);
+  const syncedEmailUidsRef = useRef<Set<string>>(new Set());
+  const emailSyncInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
+
   const clearError = useCallback(() => setError(null), []);
 
   // Load optional public website settings once on mount
@@ -124,6 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return undefined;
     }
 
+    let isMounted = true;
     let unsubscribeMessages: (() => void) | null = null;
 
     const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -132,9 +140,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         unsubscribeMessages = null;
       }
 
+      currentAuthUidRef.current = firebaseUser?.uid ?? null;
       setUser(firebaseUser);
 
       if (!firebaseUser) {
+        syncedEmailUidsRef.current.clear();
         setProfile(null);
         setPreferences(null);
         setSupportMessages([]);
@@ -142,25 +152,77 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      const activeUid = firebaseUser.uid;
+
       try {
         const [loadedProfile, loadedPrefs] = await Promise.all([
-          getCustomerProfile(firebaseUser.uid).catch(() => null),
-          getUserPreferences(firebaseUser.uid).catch(() => null),
+          getCustomerProfile(activeUid).catch(() => null),
+          getUserPreferences(activeUid).catch(() => null),
         ]);
-        setProfile(loadedProfile);
+
+        let resolvedProfile = loadedProfile;
+
+        if (
+          firebaseUser.emailVerified &&
+          resolvedProfile &&
+          resolvedProfile.emailVerified === false &&
+          !syncedEmailUidsRef.current.has(activeUid)
+        ) {
+          const existingInFlight = emailSyncInFlightRef.current.get(activeUid);
+          try {
+            if (existingInFlight) {
+              await existingInFlight;
+            } else {
+              const syncTask = (async () => {
+                await firebaseUser.getIdToken(true);
+                await updateCustomerProfile(activeUid, {
+                  emailVerified: true,
+                });
+              })();
+              emailSyncInFlightRef.current.set(activeUid, syncTask);
+              try {
+                await syncTask;
+              } finally {
+                emailSyncInFlightRef.current.delete(activeUid);
+              }
+            }
+            syncedEmailUidsRef.current.add(activeUid);
+            const refreshedProfile = await getCustomerProfile(activeUid).catch(() => null);
+            resolvedProfile = refreshedProfile ?? {
+              ...resolvedProfile,
+              emailVerified: true,
+            };
+          } catch (syncError) {
+            console.warn(
+              'Unable to synchronize email verification status to Firestore profile:',
+              syncError
+            );
+          }
+        } else if (resolvedProfile?.emailVerified) {
+          syncedEmailUidsRef.current.add(activeUid);
+        }
+
+        if (!isMounted || currentAuthUidRef.current !== activeUid) {
+          return;
+        }
+
+        setProfile(resolvedProfile);
         setPreferences(loadedPrefs);
 
-        unsubscribeMessages = subscribeToUserSupportMessages(firebaseUser.uid, (msgs) => {
+        unsubscribeMessages = subscribeToUserSupportMessages(activeUid, (msgs) => {
           setSupportMessages(msgs);
         });
       } catch (err) {
         console.warn('Could not load user Firestore records:', err);
       } finally {
-        setAuthReady(true);
+        if (isMounted && currentAuthUidRef.current === activeUid) {
+          setAuthReady(true);
+        }
       }
     });
 
     return () => {
+      isMounted = false;
       unsubscribeAuth();
       if (unsubscribeMessages) {
         unsubscribeMessages();
@@ -261,6 +323,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthRevision((prev) => prev + 1);
       if (updated) {
         const loadedProfile = await getCustomerProfile(updated.uid).catch(() => null);
+        if (loadedProfile?.emailVerified) {
+          syncedEmailUidsRef.current.add(updated.uid);
+        }
         setProfile(loadedProfile);
       }
       return Boolean(updated?.emailVerified);
@@ -282,7 +347,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsBusy(true);
       setError(null);
       try {
-        await updateCustomerProfile(user.uid, updates);
+        const needsVerificationSync = !profile?.emailVerified;
+        if (needsVerificationSync) {
+          await user.getIdToken(true);
+        }
+        await updateCustomerProfile(user.uid, {
+          ...updates,
+          ...(needsVerificationSync ? { emailVerified: true } : {}),
+        });
+        syncedEmailUidsRef.current.add(user.uid);
         const refreshed = await getCustomerProfile(user.uid).catch(() => null);
         setProfile(refreshed);
         return true;
@@ -293,7 +366,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsBusy(false);
       }
     },
-    [user]
+    [user, profile]
   );
 
   const savePreferences = useCallback(
@@ -353,6 +426,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [user, profile]
   );
 
+  const isAdmin = Boolean(
+    user &&
+      user.emailVerified &&
+      user.email?.toLowerCase() === ADMIN_OWNER_EMAIL.toLowerCase()
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -361,6 +440,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       websiteSettings,
       supportMessages,
       authReady,
+      isAdmin,
       isBusy,
       error,
       clearError,
@@ -382,6 +462,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       supportMessages,
       authReady,
       authRevision,
+      isAdmin,
       isBusy,
       error,
       clearError,

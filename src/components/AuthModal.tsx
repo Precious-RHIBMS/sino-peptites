@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  ImagePlus,
   Loader2,
   LogOut,
   MailCheck,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useDialogAccessibility } from '../utils/useDialogAccessibility';
+import { AdminImageUpload } from './AdminImageUpload';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -21,7 +23,7 @@ interface AuthModalProps {
 }
 
 type AuthTab = 'login' | 'register' | 'reset';
-type AccountTab = 'profile' | 'support';
+type AccountTab = 'profile' | 'support' | 'admin-images';
 
 const COUNTRIES = [
   'United States',
@@ -51,6 +53,7 @@ export function AuthModal({
     profile,
     preferences,
     supportMessages,
+    isAdmin,
     isBusy,
     error,
     clearError,
@@ -96,6 +99,12 @@ export function AuthModal({
     setNotice('');
     clearError();
   }, [isOpen, authTab, accountTab, clearError]);
+
+  useEffect(() => {
+    if (!isAdmin && accountTab === 'admin-images') {
+      setAccountTab('profile');
+    }
+  }, [isAdmin, accountTab]);
 
   useEffect(() => {
     if (profile) {
@@ -515,32 +524,53 @@ export function AuthModal({
             )}
 
             {/* Account Section Tabs */}
-            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#050B14] border border-white/10">
+            <div
+              className={`grid gap-2 p-1 rounded-xl bg-[#050B14] border border-white/10 ${
+                isAdmin ? 'grid-cols-3' : 'grid-cols-2'
+              }`}
+            >
               <button
                 type="button"
                 aria-pressed={accountTab === 'profile'}
                 onClick={() => setAccountTab('profile')}
-                className={`min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-colors ${
+                className={`min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-colors px-2 ${
                   accountTab === 'profile' ? 'bg-[#1673D6] text-white' : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <UserCheck className="h-4 w-4" aria-hidden="true" />
-                Profile &amp; Preferences
+                <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">Profile</span>
               </button>
               <button
                 type="button"
                 aria-pressed={accountTab === 'support'}
                 onClick={() => setAccountTab('support')}
-                className={`min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-colors ${
+                className={`min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-colors px-2 ${
                   accountTab === 'support' ? 'bg-[#1673D6] text-white' : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                Support ({supportMessages.length})
+                <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">Support ({supportMessages.length})</span>
               </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  aria-pressed={accountTab === 'admin-images'}
+                  onClick={() => setAccountTab('admin-images')}
+                  className={`min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-colors px-2 ${
+                    accountTab === 'admin-images'
+                      ? 'bg-[#1673D6] text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <ImagePlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Images</span>
+                </button>
+              )}
             </div>
 
-            {accountTab === 'profile' ? (
+            {accountTab === 'admin-images' && isAdmin ? (
+              <AdminImageUpload />
+            ) : accountTab === 'profile' ? (
               <form onSubmit={handleProfileSave} className="space-y-4">
                 <div>
                   <label htmlFor="prof-name" className="block text-xs font-medium text-slate-200 mb-1.5">
