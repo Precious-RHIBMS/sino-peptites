@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { ArrowLeft, Award, FlaskConical, Mail, MessageCircle, ShieldCheck, Truck } from 'lucide-react';
+import { useProductImageUrls } from '../lib/storage';
 import { Product } from '../types';
 import { SafeImage } from './SafeImage';
 
@@ -48,7 +50,12 @@ export function AboutPage({
   onSelectProduct,
 }: AboutPageProps) {
   // Feature 5 representative catalog formulations (including discounted/peptide items)
-  const featuredProducts = products.slice(0, 5);
+  const featuredProducts = useMemo(() => products.slice(0, 5), [products]);
+  const featuredImagePaths = useMemo(
+    () => featuredProducts.map((p) => p.image).filter(Boolean),
+    [featuredProducts]
+  );
+  const { urls: storageImageUrls } = useProductImageUrls(featuredImagePaths);
 
   const menuLinks = [
     { label: 'HOME', id: 'home' },
@@ -153,6 +160,7 @@ export function AboutPage({
               {featuredProducts.map((product) => {
                 const price = getCompactPriceDisplay(product);
                 const frameBg = product.imageBg === 'dark' ? 'bg-[#080C12]' : 'bg-white';
+                const resolvedImage = storageImageUrls[product.image] ?? product.image;
 
                 return (
                   <li key={product.id}>
@@ -165,7 +173,7 @@ export function AboutPage({
                         className={`w-14 h-14 sm:w-16 sm:h-16 rounded-lg overflow-hidden p-1.5 shrink-0 border border-white/10 ${frameBg}`}
                       >
                         <SafeImage
-                          src={product.image}
+                          src={resolvedImage}
                           alt={product.name}
                           fallbackTitle={product.name}
                           className="w-full h-full object-contain group-hover:scale-105 transition-transform"

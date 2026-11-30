@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { ArrowUpRight } from 'lucide-react';
+import { useProductImageUrls } from '../lib/storage';
 import { Category } from '../types';
 import { SafeImage } from './SafeImage';
 
@@ -16,6 +18,12 @@ export function CategoryGrid({
   activeCategory,
   onSelectCategory,
 }: CategoryGridProps) {
+  const categoryImagePaths = useMemo(
+    () => categories.map((cat) => cat.image).filter(Boolean),
+    [categories]
+  );
+  const { urls: storageImageUrls } = useProductImageUrls(categoryImagePaths);
+
   return (
     <section
       id="categories"
@@ -50,6 +58,7 @@ export function CategoryGrid({
           {categories.map((category) => {
             const isSelected = activeCategory === category.id;
             const frameBg = category.imageBg === 'dark' ? 'bg-[#080C12]' : 'bg-white';
+            const categoryImageSrc = storageImageUrls[category.image] ?? category.image;
             return (
               <button
                 key={category.id}
@@ -64,7 +73,7 @@ export function CategoryGrid({
               >
                 <div className={`aspect-[4/3] w-full overflow-hidden p-3 ${frameBg}`}>
                   <SafeImage
-                    src={category.image}
+                    src={categoryImageSrc}
                     alt={category.name}
                     fallbackTitle={category.name}
                     className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"

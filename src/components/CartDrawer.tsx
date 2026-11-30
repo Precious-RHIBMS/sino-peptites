@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { ArrowRight, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
+import { useProductImageUrls } from '../lib/storage';
 import { CartItem } from '../types';
 import { useDialogAccessibility } from '../utils/useDialogAccessibility';
 import { SafeImage } from './SafeImage';
@@ -35,6 +36,12 @@ export function CartDrawer({
 }: CartDrawerProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
+
+  const itemImagePaths = useMemo(
+    () => items.map((item) => item.image).filter(Boolean),
+    [items]
+  );
+  const { urls: storageImageUrls } = useProductImageUrls(itemImagePaths);
 
   useDialogAccessibility(isOpen, drawerRef, closeButtonRef, onClose);
 
@@ -121,23 +128,25 @@ export function CartDrawer({
               </button>
             </div>
           ) : (
-            items.map((item) => (
-              <div
-                key={item.variantId}
-                className="bg-[#050B14] border border-white/10 rounded-xl p-3.5 flex gap-3.5"
-              >
+            items.map((item) => {
+              const resolvedImage = storageImageUrls[item.image] ?? item.image;
+              return (
                 <div
-                  className={`w-20 h-20 rounded-lg overflow-hidden p-1.5 shrink-0 ${
-                    item.imageBg === 'dark' ? 'bg-[#080C12]' : 'bg-white'
-                  }`}
+                  key={item.variantId}
+                  className="bg-[#050B14] border border-white/10 rounded-xl p-3.5 flex gap-3.5"
                 >
-                  <SafeImage
-                    src={item.image}
-                    alt={item.name}
-                    fallbackTitle={item.name}
-                    className="w-full h-full object-contain"
-                  />
-                </div>
+                  <div
+                    className={`w-20 h-20 rounded-lg overflow-hidden p-1.5 shrink-0 ${
+                      item.imageBg === 'dark' ? 'bg-[#080C12]' : 'bg-white'
+                    }`}
+                  >
+                    <SafeImage
+                      src={resolvedImage}
+                      alt={item.name}
+                      fallbackTitle={item.name}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
 
                 <div className="flex-1 min-w-0 flex flex-col justify-between">
                   <div className="flex items-start justify-between gap-2">
@@ -183,8 +192,9 @@ export function CartDrawer({
                     </span>
                   </div>
                 </div>
-              </div>
-            ))
+                </div>
+              );
+            })
           )}
         </div>
 

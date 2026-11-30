@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Building2,
@@ -7,6 +7,7 @@ import {
   CreditCard,
   Lock,
 } from 'lucide-react';
+import { useProductImageUrls } from '../lib/storage';
 import { CartItem } from '../types';
 import { BitcoinIcon } from './BitcoinIcon';
 import { SafeImage } from './SafeImage';
@@ -68,6 +69,12 @@ export function CheckoutView({
 
   const [errorMessage, setErrorMessage] = useState('');
   const [confirmation, setConfirmation] = useState<OrderConfirmation | null>(null);
+
+  const itemImagePaths = useMemo(
+    () => items.map((item) => item.image).filter(Boolean),
+    [items]
+  );
+  const { urls: storageImageUrls } = useProductImageUrls(itemImagePaths);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -591,31 +598,34 @@ export function CheckoutView({
               <h2 className="font-serif text-xl font-bold text-white">Order Summary</h2>
 
               <div className="space-y-3.5 max-h-72 overflow-y-auto pr-1">
-                {items.map((item) => (
-                  <div key={item.variantId} className="flex items-center gap-3">
-                    <div
-                      className={`w-14 h-14 rounded-lg overflow-hidden p-1 shrink-0 ${
-                        item.imageBg === 'dark' ? 'bg-[#080C12]' : 'bg-white'
-                      }`}
-                    >
-                      <SafeImage
-                        src={item.image}
-                        alt={item.name}
-                        fallbackTitle={item.name}
-                        className="w-full h-full object-contain"
-                      />
+                {items.map((item) => {
+                  const resolvedImage = storageImageUrls[item.image] ?? item.image;
+                  return (
+                    <div key={item.variantId} className="flex items-center gap-3">
+                      <div
+                        className={`w-14 h-14 rounded-lg overflow-hidden p-1 shrink-0 ${
+                          item.imageBg === 'dark' ? 'bg-[#080C12]' : 'bg-white'
+                        }`}
+                      >
+                        <SafeImage
+                          src={resolvedImage}
+                          alt={item.name}
+                          fallbackTitle={item.name}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-semibold text-white truncate">{item.name}</p>
+                        <p className="text-[11px] text-slate-400">
+                          {item.variantLabel} × {item.quantity}
+                        </p>
+                      </div>
+                      <span className="text-xs font-mono font-semibold text-white tabular-nums">
+                        ${(item.unitPrice * item.quantity).toFixed(2)}
+                      </span>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-semibold text-white truncate">{item.name}</p>
-                      <p className="text-[11px] text-slate-400">
-                        {item.variantLabel} × {item.quantity}
-                      </p>
-                    </div>
-                    <span className="text-xs font-mono font-semibold text-white tabular-nums">
-                      ${(item.unitPrice * item.quantity).toFixed(2)}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="pt-4 border-t border-white/10 space-y-2 text-xs">

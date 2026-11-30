@@ -323,4 +323,61 @@ export async function deleteProductImage(imagePath: string): Promise<void> {
   clearProductImageCache(imagePath);
 }
 
+export interface StorageAvailabilityStatus {
+  available: boolean;
+  statusCode?: number;
+  reason?: string;
+}
+
+/**
+ * Determines whether a resolved URL points to an active Firebase Storage download URL.
+ */
+export function isFirebaseStorageUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  return /firebasestorage\.googleapis\.com|storage\.googleapis\.com/i.test(url);
+}
+
+/**
+ * Performs a lightweight read-only check against the configured Firebase Storage
+ * bucket endpoint so the admin UI never pretends uploads work if Storage has not
+ * been enabled in Firebase Console.
+ */
+export async function checkStorageBucketAvailable(): Promise<StorageAvailabilityStatus> {
+  if (!storage || !configuredStorageBucket) {
+    return {
+      available: false,
+      reason:
+        'Firebase Storage is not configured. Ensure VITE_FIREBASE_STORAGE_BUCKET is set.',
+    };
+  }
+
+  try {
+    const bucket = encodeURIComponent(configuredStorageBucket);
+    const response = await fetch(
+      `https://firebasestorage.googleapis.com/v0/b/${bucket}/o?maxResults=1`,
+      { method: 'GET' }
+    );
+
+    if (response.status === 404) {
+      return {
+        available: false,
+        statusCode: 404,
+        reason: `Firebase Storage is not enabled on this project yet (bucket "${configuredStorageBucket}" returned HTTP 404 Not Found). Enable Firebase Storage and publish Storage security rules in Firebase Console before uploading.`,
+      };
+    }
+
+    // 200 (public list) or 401/403 (bucket exists, list restricted by Storage rules)
+    return {
+      available: true,
+      statusCode: response.status,
+    };
+  } catch {
+    return {
+      available: false,
+      reason:
+        'Unable to reach Firebase Storage right now. Verify your network connection and Firebase Storage setup.',
+    };
+  }
+}
+
 export const isStorageConfigured = Boolean(storage && configuredStorageBucket);

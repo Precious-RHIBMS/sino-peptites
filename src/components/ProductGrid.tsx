@@ -1,10 +1,12 @@
-import { useMemo } from 'react';
-import { Search, SlidersHorizontal, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useProductImageUrls } from '../lib/storage';
 import { Category, Product } from '../types';
 import { SafeImage } from './SafeImage';
 
 export type SortOption = 'featured' | 'price-asc' | 'price-desc';
+
+const ITEMS_PER_PAGE = 10;
 
 interface ProductGridProps {
   products: Product[];
@@ -40,8 +42,37 @@ function getPriceDisplay(product: Product) {
 }
 
 /**
+ * Computes compact page tokens (`1 ... 3 4 5 ... N`) for large catalogs
+ * while listing every page directly when totalPages <= 7.
+ */
+function buildPageNumbers(currentPage: number, totalPages: number): Array<number | 'ellipsis-left' | 'ellipsis-right'> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+  }
+
+  const pages: Array<number | 'ellipsis-left' | 'ellipsis-right'> = [1];
+  const windowStart = Math.max(2, currentPage - 1);
+  const windowEnd = Math.min(totalPages - 1, currentPage + 1);
+
+  if (windowStart > 2) {
+    pages.push('ellipsis-left');
+  }
+
+  for (let p = windowStart; p <= windowEnd; p += 1) {
+    pages.push(p);
+  }
+
+  if (windowEnd < totalPages - 1) {
+    pages.push('ellipsis-right');
+  }
+
+  pages.push(totalPages);
+  return pages;
+}
+
+/**
  * Main Store Catalog displaying 5 cards per row on desktop and 2 on mobile,
- * paired with live category tabs, search input, and price sorting.
+ * paired with live category tabs, search input, price sorting, and numbered pagination.
  */
 export function ProductGrid({
   products,
@@ -55,6 +86,34 @@ export function ProductGrid({
   onSelectProduct,
   onResetFilters,
 }: ProductGridProps) {
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const sectionRef = useRef<HTMLElement>(null);
+
+  // Reset back to page 1 whenever category, search query, or sort option changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeCategory, searchQuery, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(products.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const startIndex = (safePage - 1) * ITEMS_PER_PAGE;
+  const paginatedProducts = useMemo(
+    () => products.slice(startIndex, startIndex + ITEMS_PER_PAGE),
+    [products, startIndex]
+  );
+
+  const pageNumbers = useMemo(
+    () => buildPageNumbers(safePage, totalPages),
+    [safePage, totalPages]
+  );
+
   const productImagePaths = useMemo(
     () => products.map((product) => product.image).filter(Boolean),
     [products]
@@ -62,8 +121,22 @@ export function ProductGrid({
   const { urls: storageImageUrls } = useProductImageUrls(productImagePaths);
   const hasFilters = activeCategory !== 'all' || searchQuery.trim().length > 0;
 
+  const handlePageChange = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    if (clamped === safePage) return;
+    setCurrentPage(clamped);
+    sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const rangeStart = products.length === 0 ? 0 : startIndex + 1;
+  const rangeEnd = Math.min(startIndex + paginatedProducts.length, products.length);
+
   return (
-    <section id="store" className="py-16 lg:py-20 bg-[#050B14] border-b border-white/10">
+    <section
+      id="store"
+      ref={sectionRef}
+      className="py-16 lg:py-20 bg-[#050B14] border-b border-white/10 scroll-mt-20"
+    >
       <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header + Sort */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
@@ -75,11 +148,27 @@ export function ProductGrid({
               Research Peptides &amp; Solutions
             </h2>
             <p className="mt-2 text-sm text-slate-300" aria-live="polite">
-              Showing{' '}
-              <span className="text-white font-mono tabular-nums font-medium">
-                {products.length}
-              </span>{' '}
-              {products.length === 1 ? 'formulation' : 'formulations'} ready for batch dispatch.
+              {totalPages > 1 ? (
+                <>
+                  Showing{' '}
+                  <span className="text-white font-mono tabular-nums font-medium">
+                    {rangeStart}–{rangeEnd}
+                  </span>{' '}
+                  of{' '}
+                  <span className="text-white font-mono tabular-nums font-medium">
+                    {products.length}
+                  </span>{' '}
+                  formulations (Page {safePage} of {totalPages}) ready for batch dispatch.
+                </>
+              ) : (
+                <>
+                  Showing{' '}
+                  <span className="text-white font-mono tabular-nums font-medium">
+                    {products.length}
+                  </span>{' '}
+                  {products.length === 1 ? 'formulation' : 'formulations'} ready for batch dispatch.
+                </>
+              )}
             </p>
           </div>
 
@@ -194,84 +283,155 @@ export function ProductGrid({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
-            {products.map((product) => {
-              const priceInfo = getPriceDisplay(product);
-              const frameBg = product.imageBg === 'dark' ? 'bg-[#080C12]' : 'bg-white';
-              const productImageSrc = storageImageUrls[product.image];
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+              {paginatedProducts.map((product) => {
+                const priceInfo = getPriceDisplay(product);
+                const frameBg = product.imageBg === 'dark' ? 'bg-[#080C12]' : 'bg-white';
+                const productImageSrc = storageImageUrls[product.image];
 
-              return (
-                <article
-                  key={product.id}
-                  className="group bg-[#0A1220] border border-white/10 rounded-xl overflow-hidden shadow-lg shadow-black/25 hover:border-[#1E90FF]/45 hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between"
-                >
-                  <div>
-                    {/* Image */}
-                    <button
-                      type="button"
-                      onClick={() => onSelectProduct(product)}
-                      className={`block w-full aspect-[4/3] overflow-hidden p-2.5 ${frameBg} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E90FF]`}
-                      aria-label={`Inspect ${product.name}`}
-                    >
-                      {productImageSrc !== undefined ? (
-                        <SafeImage
-                          src={productImageSrc}
-                          alt={product.name}
-                          fallbackTitle={product.name}
-                          className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div
-                          className={`w-full h-full rounded-lg animate-pulse ${
-                            product.imageBg === 'dark' ? 'bg-white/10' : 'bg-slate-200'
-                          }`}
-                          aria-hidden="true"
-                        />
-                      )}
-                    </button>
+                return (
+                  <article
+                    key={product.id}
+                    className="group bg-[#0A1220] border border-white/10 rounded-xl overflow-hidden shadow-lg shadow-black/25 hover:border-[#1E90FF]/45 hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between"
+                  >
+                    <div>
+                      {/* Image */}
+                      <button
+                        type="button"
+                        onClick={() => onSelectProduct(product)}
+                        className={`block w-full aspect-[4/3] overflow-hidden p-2.5 ${frameBg} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E90FF]`}
+                        aria-label={`Inspect ${product.name}`}
+                      >
+                        {productImageSrc !== undefined ? (
+                          <SafeImage
+                            src={productImageSrc}
+                            alt={product.name}
+                            fallbackTitle={product.name}
+                            className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
+                          />
+                        ) : (
+                          <div
+                            className={`w-full h-full rounded-lg animate-pulse ${
+                              product.imageBg === 'dark' ? 'bg-white/10' : 'bg-slate-200'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
 
-                    {/* Category + Title */}
-                    <div className="p-3.5 sm:p-4 pb-0">
-                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#1E90FF] truncate">
-                        {product.categoryName}
-                      </span>
-                      <h3 className="mt-1.5 font-serif text-sm sm:text-[15px] font-bold text-white leading-snug line-clamp-2 min-h-[2.6em]">
-                        <button
-                          type="button"
-                          onClick={() => onSelectProduct(product)}
-                          className="text-left hover:text-[#1E90FF] transition-colors rounded"
-                        >
-                          {product.name}
-                        </button>
-                      </h3>
+                      {/* Category + Title */}
+                      <div className="p-3.5 sm:p-4 pb-0">
+                        <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#1E90FF] truncate">
+                          {product.categoryName}
+                        </span>
+                        <h3 className="mt-1.5 font-serif text-sm sm:text-[15px] font-bold text-white leading-snug line-clamp-2 min-h-[2.6em]">
+                          <button
+                            type="button"
+                            onClick={() => onSelectProduct(product)}
+                            className="text-left hover:text-[#1E90FF] transition-colors rounded"
+                          >
+                            {product.name}
+                          </button>
+                        </h3>
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Price Range + Select Options CTA */}
-                  <div className="p-3.5 sm:p-4 pt-3 flex flex-col gap-2.5">
-                    {priceInfo.saleOriginal ? (
-                      <p className="text-sm font-mono font-medium tabular-nums flex items-center gap-2">
-                        <span className="text-slate-400 line-through">{priceInfo.saleOriginal}</span>
-                        <span className="text-white font-semibold">{priceInfo.saleCurrent}</span>
-                      </p>
-                    ) : (
-                      <p className="text-sm font-mono font-medium text-slate-200 tabular-nums">
-                        {priceInfo.rangeText}
-                      </p>
-                    )}
+                    {/* Price Range + Select Options CTA */}
+                    <div className="p-3.5 sm:p-4 pt-3 flex flex-col gap-2.5">
+                      {priceInfo.saleOriginal ? (
+                        <p className="text-sm font-mono font-medium tabular-nums flex items-center gap-2">
+                          <span className="text-slate-400 line-through">{priceInfo.saleOriginal}</span>
+                          <span className="text-white font-semibold">{priceInfo.saleCurrent}</span>
+                        </p>
+                      ) : (
+                        <p className="text-sm font-mono font-medium text-slate-200 tabular-nums">
+                          {priceInfo.rangeText}
+                        </p>
+                      )}
 
-                    <button
-                      type="button"
-                      onClick={() => onSelectProduct(product)}
-                      className="w-full min-h-[44px] py-2.5 px-2.5 rounded-lg bg-[#1673D6] hover:bg-[#1E90FF] text-white text-xs font-semibold transition-colors text-center"
-                    >
-                      Select Options
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                      <button
+                        type="button"
+                        onClick={() => onSelectProduct(product)}
+                        className="w-full min-h-[44px] py-2.5 px-2.5 rounded-lg bg-[#1673D6] hover:bg-[#1E90FF] text-white text-xs font-semibold transition-colors text-center"
+                      >
+                        Select Options
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Numbered Product Pagination (hidden when only 1 page) */}
+            {totalPages > 1 && (
+              <nav
+                aria-label="Product catalog pagination"
+                className="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4"
+              >
+                <p className="text-xs text-slate-400 font-mono tabular-nums">
+                  Page <span className="text-white font-semibold">{safePage}</span> of{' '}
+                  <span className="text-white font-semibold">{totalPages}</span>
+                </p>
+
+                <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handlePageChange(safePage - 1)}
+                    disabled={safePage <= 1}
+                    aria-label="Go to previous product page"
+                    className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#0A1220] border border-white/15 hover:border-[#1E90FF]/60 hover:text-white disabled:opacity-40 disabled:pointer-events-none text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Previous</span>
+                  </button>
+
+                  {pageNumbers.map((token) => {
+                    if (typeof token !== 'number') {
+                      return (
+                        <span
+                          key={token}
+                          aria-hidden="true"
+                          className="min-h-[44px] px-2 inline-flex items-center justify-center text-xs font-mono text-slate-500 select-none"
+                        >
+                          …
+                        </span>
+                      );
+                    }
+
+                    const isActive = token === safePage;
+                    return (
+                      <button
+                        key={token}
+                        type="button"
+                        onClick={() => handlePageChange(token)}
+                        aria-label={`Page ${token}`}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={`min-h-[44px] min-w-[44px] px-3 py-2 rounded-lg text-xs font-mono font-semibold tabular-nums transition-colors border ${
+                          isActive
+                            ? 'bg-[#1673D6] border-[#1E90FF] text-white shadow-lg shadow-[#1E90FF]/25'
+                            : 'bg-[#0A1220] border-white/15 text-slate-200 hover:text-white hover:border-[#1E90FF]/60'
+                        }`}
+                      >
+                        {token}
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => handlePageChange(safePage + 1)}
+                    disabled={safePage >= totalPages}
+                    aria-label="Go to next product page"
+                    className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#0A1220] border border-white/15 hover:border-[#1E90FF]/60 hover:text-white disabled:opacity-40 disabled:pointer-events-none text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </button>
+                </div>
+              </nav>
+            )}
+          </>
         )}
       </div>
     </section>
