@@ -13,18 +13,16 @@ import {
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import {
+  buildSafeChatHistory,
+  rollbackFailedTurn,
+  type ChatMessage,
+} from '../utils/chatHistory';
 
 const MAX_CLIENT_MESSAGE_CHARS = 2000;
 const MAX_CLIENT_HISTORY_TURNS = 12;
 
 type AssistantRoleId = 'research' | 'fast' | 'coa';
-
-interface ChatMessage {
-  id: string;
-  role: 'user' | 'model';
-  text: string;
-  modelLabel?: string;
-}
 
 interface RoleOption {
   id: AssistantRoleId;
@@ -156,13 +154,11 @@ export function GeminiChatWidget() {
     setErrorMessage('');
     setInput('');
 
-    const historyPayload = messages
-      .filter((m) => m.text.trim().length > 0)
-      .slice(-MAX_CLIENT_HISTORY_TURNS)
-      .map((m) => ({
-        role: m.role,
-        text: m.text.trim().slice(0, MAX_CLIENT_MESSAGE_CHARS),
-      }));
+    const historyPayload = buildSafeChatHistory(
+      messages,
+      MAX_CLIENT_HISTORY_TURNS,
+      MAX_CLIENT_MESSAGE_CHARS
+    );
 
     const userMsg: ChatMessage = {
       id: createMessageId(),
@@ -184,6 +180,7 @@ export function GeminiChatWidget() {
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    let receivedAssistantText = false;
 
     try {
       const headers: Record<string, string> = {
@@ -250,6 +247,9 @@ export function GeminiChatWidget() {
           }
 
           if (parsed.type === 'chunk' && parsed.text) {
+            if (parsed.text.trim().length > 0) {
+              receivedAssistantText = true;
+            }
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantMsgId ? { ...m, text: m.text + parsed.text } : m
@@ -266,16 +266,21 @@ export function GeminiChatWidget() {
           }
         }
       }
+
+      if (!receivedAssistantText) {
+        throw new Error('Unable to generate a response right now. Please try again shortly.');
+      }
     } catch (err) {
+      setMessages((prev) => rollbackFailedTurn(prev, userMsg.id, assistantMsgId));
       if ((err as Error)?.name === 'AbortError') {
         return;
       }
       const message =
         err instanceof Error ? err.message : 'Failed to communicate with the assistant.';
       setErrorMessage(message);
-      setMessages((prev) =>
-        prev.filter((m) => !(m.id === assistantMsgId && m.text.trim().length === 0))
-      );
+      if (!receivedAssistantText) {
+        setInput((current) => (current.trim().length === 0 ? trimmed : current));
+      }
     } finally {
       abortControllerRef.current = null;
       setIsStreaming(false);

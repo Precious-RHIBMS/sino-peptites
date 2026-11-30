@@ -96,6 +96,7 @@ interface AuthContextValue {
     supportEmail: string;
     supportPhone: string;
     announcementEnabled: boolean;
+    btcReceiverAddress: string;
   }) => Promise<boolean>;
 }
 
@@ -182,6 +183,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         await waitForPendingProfileSetup(activeUid).catch(() => undefined);
 
+        if (!isMounted || currentAuthUidRef.current !== activeUid || auth?.currentUser?.uid !== activeUid) {
+          return;
+        }
+
+        await firebaseUser.getIdToken();
+        if (!isMounted || currentAuthUidRef.current !== activeUid || auth?.currentUser?.uid !== activeUid) {
+          return;
+        }
+
         const [loadedProfile, loadedPrefs] = await Promise.all([
           getCustomerProfile(activeUid).catch(() => null),
           getUserPreferences(activeUid).catch(() => null),
@@ -229,7 +239,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           syncedEmailUidsRef.current.add(activeUid);
         }
 
-        if (!isMounted || currentAuthUidRef.current !== activeUid) {
+        if (!isMounted || currentAuthUidRef.current !== activeUid || auth?.currentUser?.uid !== activeUid) {
           return;
         }
 
@@ -489,6 +499,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       supportEmail: string;
       supportPhone: string;
       announcementEnabled: boolean;
+      btcReceiverAddress: string;
     }) => {
       if (!user || !user.emailVerified || user.email !== ADMIN_OWNER_EMAIL) {
         setError('Administrator authorization is required to update website settings.');

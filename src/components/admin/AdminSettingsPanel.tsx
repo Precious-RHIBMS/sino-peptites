@@ -8,7 +8,14 @@ import {
   Settings,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import {
+  DEFAULT_BTC_RECEIVER_ADDRESS,
+  isValidBtcAddress,
+  normalizeBtcAddress,
+  resolveBtcReceiverAddress,
+} from '../../lib/paymentConfig';
 import { STORE_CONFIG } from '../../products.js';
+import { BitcoinIcon } from '../BitcoinIcon';
 
 function formatTimestamp(value: unknown): string | null {
   if (!value) return null;
@@ -50,6 +57,7 @@ export function AdminSettingsPanel() {
     supportEmail: websiteSettings?.supportEmail ?? STORE_CONFIG.contact.email,
     supportPhone: websiteSettings?.supportPhone ?? STORE_CONFIG.contact.phone,
     announcementEnabled: websiteSettings?.announcementEnabled ?? true,
+    btcReceiverAddress: resolveBtcReceiverAddress(websiteSettings?.btcReceiverAddress),
   };
 
   const [brandName, setBrandName] = useState(baseline.brandName);
@@ -57,6 +65,7 @@ export function AdminSettingsPanel() {
   const [supportEmail, setSupportEmail] = useState(baseline.supportEmail);
   const [supportPhone, setSupportPhone] = useState(baseline.supportPhone);
   const [announcementEnabled, setAnnouncementEnabled] = useState(baseline.announcementEnabled);
+  const [btcReceiverAddress, setBtcReceiverAddress] = useState(baseline.btcReceiverAddress);
 
   const [localError, setLocalError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -71,6 +80,7 @@ export function AdminSettingsPanel() {
     setSupportEmail(websiteSettings?.supportEmail ?? STORE_CONFIG.contact.email);
     setSupportPhone(websiteSettings?.supportPhone ?? STORE_CONFIG.contact.phone);
     setAnnouncementEnabled(websiteSettings?.announcementEnabled ?? true);
+    setBtcReceiverAddress(resolveBtcReceiverAddress(websiteSettings?.btcReceiverAddress));
   }, [websiteSettings]);
 
   const isDirty =
@@ -78,7 +88,8 @@ export function AdminSettingsPanel() {
     tagline !== baseline.tagline ||
     supportEmail !== baseline.supportEmail ||
     supportPhone !== baseline.supportPhone ||
-    announcementEnabled !== baseline.announcementEnabled;
+    announcementEnabled !== baseline.announcementEnabled ||
+    normalizeBtcAddress(btcReceiverAddress) !== baseline.btcReceiverAddress;
 
   const handleReset = () => {
     setBrandName(baseline.brandName);
@@ -86,6 +97,7 @@ export function AdminSettingsPanel() {
     setSupportEmail(baseline.supportEmail);
     setSupportPhone(baseline.supportPhone);
     setAnnouncementEnabled(baseline.announcementEnabled);
+    setBtcReceiverAddress(baseline.btcReceiverAddress);
     setLocalError(null);
     setSuccessMessage(null);
     clearError();
@@ -101,6 +113,7 @@ export function AdminSettingsPanel() {
     const trimmedTagline = tagline.trim();
     const trimmedEmail = supportEmail.trim();
     const trimmedPhone = supportPhone.trim();
+    const normalizedBtc = normalizeBtcAddress(btcReceiverAddress);
 
     if (trimmedBrand.length < 1 || trimmedBrand.length > 80) {
       setLocalError('Brand name must be between 1 and 80 characters.');
@@ -118,6 +131,12 @@ export function AdminSettingsPanel() {
       setLocalError('Support phone must be between 3 and 40 characters.');
       return;
     }
+    if (!isValidBtcAddress(normalizedBtc)) {
+      setLocalError(
+        'Please enter a valid Bitcoin (BTC) receiver address (Bech32 bc1... or Base58 1.../3..., 26–90 characters).'
+      );
+      return;
+    }
 
     const ok = await updateWebsiteSettings({
       brandName: trimmedBrand,
@@ -125,11 +144,13 @@ export function AdminSettingsPanel() {
       supportEmail: trimmedEmail,
       supportPhone: trimmedPhone,
       announcementEnabled,
+      btcReceiverAddress: normalizedBtc,
     });
 
     if (ok) {
+      setBtcReceiverAddress(normalizedBtc);
       setSuccessMessage(
-        'Website settings saved to Firestore (/settings/public) and refreshed across the storefront.'
+        'Website settings and BTC receiver address saved to Firestore (/settings/public) and refreshed across the storefront.'
       );
     }
   };
@@ -147,7 +168,8 @@ export function AdminSettingsPanel() {
           Website Settings
         </h1>
         <p className="mt-1 text-xs sm:text-sm text-slate-400">
-          Edit public storefront branding, support contact channels, and announcement bar visibility.
+          Edit public storefront branding, support contact channels, Bitcoin payment address, and
+          announcement bar visibility.
         </p>
       </div>
 
@@ -290,6 +312,62 @@ export function AdminSettingsPanel() {
               }}
               className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm bg-[#050B14] text-white rounded-xl border border-white/15 focus:outline-none focus:border-[#1E90FF]"
             />
+          </div>
+
+          {/* Bitcoin Payment Address — Admin Only */}
+          <div className="sm:col-span-2 bg-[#050B14] border border-white/10 rounded-xl p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="admin-btc-address"
+                className="inline-flex items-center gap-2 text-xs font-semibold text-white"
+              >
+                <BitcoinIcon className="h-4 w-4 shrink-0" />
+                Bitcoin Payment Address
+              </label>
+              <div className="flex items-center gap-2">
+                {normalizeBtcAddress(btcReceiverAddress) !== DEFAULT_BTC_RECEIVER_ADDRESS && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBtcReceiverAddress(DEFAULT_BTC_RECEIVER_ADDRESS);
+                      setLocalError(null);
+                      setSuccessMessage(null);
+                    }}
+                    className="text-[11px] font-medium text-[#1E90FF] hover:underline"
+                  >
+                    Restore Primary Address
+                  </button>
+                )}
+                <span className="px-2 py-0.5 rounded-md bg-[#1E90FF]/10 border border-[#1E90FF]/25 text-[10px] font-mono uppercase tracking-wider text-[#1E90FF]">
+                  Admin-Only Edit
+                </span>
+              </div>
+            </div>
+            <input
+              id="admin-btc-address"
+              name="btcReceiverAddress"
+              type="text"
+              required
+              minLength={26}
+              maxLength={90}
+              spellCheck={false}
+              autoComplete="off"
+              value={btcReceiverAddress}
+              onChange={(e) => {
+                setBtcReceiverAddress(e.target.value);
+                setLocalError(null);
+                setSuccessMessage(null);
+              }}
+              placeholder={DEFAULT_BTC_RECEIVER_ADDRESS}
+              className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono bg-[#0A1220] text-white rounded-xl border border-white/15 focus:outline-none focus:border-[#1E90FF]"
+            />
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Updates <span className="font-mono text-slate-300">btcReceiverAddress</span> in{' '}
+              <span className="font-mono text-slate-300">/settings/public</span> for Bitcoin checkout.
+              Protected by Firestore security rules so only the verified administrator account (
+              <span className="font-mono text-slate-300">embenohp@gmail.com</span>) can edit this
+              address.
+            </p>
           </div>
         </div>
 

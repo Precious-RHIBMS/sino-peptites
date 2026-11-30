@@ -14,8 +14,9 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 import { OperationType, handleFirestoreError } from '../lib/firestoreErrors';
+import { isValidBtcAddress, normalizeBtcAddress } from '../lib/paymentConfig';
 import {
   AdminOverviewStats,
   CookieConsentValue,
@@ -56,13 +57,36 @@ function requireDb(): Firestore {
   return db;
 }
 
+async function waitForAuthenticatedUid(): Promise<string | null> {
+  if (!auth) return null;
+  if (typeof auth.authStateReady === 'function') {
+    await auth.authStateReady();
+  }
+  const currentUser = auth.currentUser;
+  if (!currentUser) return null;
+  try {
+    await currentUser.getIdToken();
+  } catch {
+    return null;
+  }
+  return auth.currentUser?.uid ?? null;
+}
+
 export async function getCustomerProfile(uid: string): Promise<CustomerProfile | null> {
   const safeUid = assertValidId(uid, 'user');
+  const signedInUid = await waitForAuthenticatedUid();
+  if (!signedInUid) {
+    return null;
+  }
+
   const path = `users/${safeUid}`;
   try {
     const snap = await getDoc(doc(requireDb(), 'users', safeUid));
     return snap.exists() ? (snap.data() as CustomerProfile) : null;
   } catch (error) {
+    if (!auth?.currentUser) {
+      return null;
+    }
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
@@ -137,11 +161,19 @@ export async function updateCustomerProfile(
 
 export async function getUserPreferences(uid: string): Promise<UserPreferences | null> {
   const safeUid = assertValidId(uid, 'user');
+  const signedInUid = await waitForAuthenticatedUid();
+  if (!signedInUid) {
+    return null;
+  }
+
   const path = `userPreferences/${safeUid}`;
   try {
     const snap = await getDoc(doc(requireDb(), 'userPreferences', safeUid));
     return snap.exists() ? (snap.data() as UserPreferences) : null;
   } catch (error) {
+    if (!auth?.currentUser) {
+      return null;
+    }
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
@@ -198,6 +230,7 @@ export async function savePublicWebsiteSettings(params: {
   supportEmail: string;
   supportPhone: string;
   announcementEnabled: boolean;
+  btcReceiverAddress: string;
   updatedBy: string;
 }): Promise<void> {
   const safeAdminUid = assertValidId(params.updatedBy, 'administrator');
@@ -205,6 +238,7 @@ export async function savePublicWebsiteSettings(params: {
   const tagline = sanitizeText(params.tagline, 200);
   const supportEmail = sanitizeText(params.supportEmail, 254);
   const supportPhone = sanitizeText(params.supportPhone, 40);
+  const btcReceiverAddress = normalizeBtcAddress(sanitizeText(params.btcReceiverAddress, 90));
 
   if (brandName.length < 1) {
     throw new Error('Brand name is required (1–80 characters).');
@@ -218,6 +252,9 @@ export async function savePublicWebsiteSettings(params: {
   if (supportPhone.length < 3) {
     throw new Error('Support phone number must be at least 3 characters.');
   }
+  if (!isValidBtcAddress(btcReceiverAddress)) {
+    throw new Error('Please enter a valid Bitcoin (BTC) receiver address (Bech32 bc1... or legacy 1.../3...).');
+  }
 
   const path = 'settings/public';
   const payload = {
@@ -226,6 +263,7 @@ export async function savePublicWebsiteSettings(params: {
     supportEmail,
     supportPhone,
     announcementEnabled: Boolean(params.announcementEnabled),
+    btcReceiverAddress,
     updatedAt: serverTimestamp(),
     updatedBy: safeAdminUid,
   };
@@ -353,6 +391,9 @@ export function subscribeToUserSupportMessages(
       onData(items);
     },
     (error) => {
+      if (!auth?.currentUser || auth.currentUser.uid !== safeUid) {
+        return;
+      }
       handleFirestoreError(error, OperationType.LIST, path);
     }
   );

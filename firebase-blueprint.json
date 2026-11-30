@@ -142,6 +142,13 @@
           "type": "boolean",
           "description": "Controls top announcement bar visibility."
         },
+        "btcReceiverAddress": {
+          "type": "string",
+          "minLength": 26,
+          "maxLength": 90,
+          "pattern": "^(bc1[ac-hj-np-z02-9]{25,87}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$",
+          "description": "Public Bitcoin (BTC) receiver address editable exclusively by the verified administrator."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",

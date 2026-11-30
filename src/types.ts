@@ -121,6 +121,7 @@ export interface WebsiteSettings {
   supportEmail: string;
   supportPhone: string;
   announcementEnabled: boolean;
+  btcReceiverAddress?: string;
   updatedAt?: unknown;
   updatedBy: string;
 }

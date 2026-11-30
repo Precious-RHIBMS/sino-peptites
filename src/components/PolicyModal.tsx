@@ -61,7 +61,7 @@ export function PolicyModal({
         },
         {
           heading: 'Payment Security',
-          body: 'Card credentials, bank transfer references, and payment processor settlement confirmations are processed solely to verify orders and are never sold or shared with third-party data brokers.',
+          body: 'Bitcoin (BTC) orders settle directly to our verified storefront receiver address. No raw payment-card credentials or bank account details are collected or stored on this site.',
         },
         {
           heading: 'Your Rights',

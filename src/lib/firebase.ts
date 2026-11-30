@@ -1,5 +1,12 @@
 import { FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
-import { Auth, browserLocalPersistence, getAuth, setPersistence } from 'firebase/auth';
+import {
+  Auth,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
+} from 'firebase/auth';
 import {
   Firestore,
   doc,
@@ -68,12 +75,14 @@ let initializedStorage: FirebaseStorage | null = null;
 
 if (isFirebaseConfigured) {
   initializedApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
-  initializedAuth = getAuth(initializedApp);
-
-  // Enforce persistent browser authentication sessions across refreshes and tabs
-  setPersistence(initializedAuth, browserLocalPersistence).catch((err) => {
-    console.warn('Unable to configure local auth persistence:', err);
-  });
+  try {
+    initializedAuth = initializeAuth(initializedApp, {
+      persistence: [browserLocalPersistence, indexedDBLocalPersistence],
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch {
+    initializedAuth = getAuth(initializedApp);
+  }
 
   const dbId = firebaseConfig.firestoreDatabaseId;
   const customDbId = dbId && dbId !== '(default)' ? dbId : null;

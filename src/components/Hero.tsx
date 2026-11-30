@@ -20,9 +20,9 @@ const TRUST_CARDS = [
     icon: FileCheck2,
   },
   {
-    title: 'Secure Checkout',
+    title: 'Checkout Security',
     description:
-      'Protected payments supporting major cards, direct bank transfer, and Bitcoin (BTC coming soon).',
+      'Bitcoin (BTC) checkout is active with admin-managed receiver settlement; raw card and bank credentials are never collected.',
     icon: ShieldCheck,
   },
   {

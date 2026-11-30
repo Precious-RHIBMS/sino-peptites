@@ -18,6 +18,7 @@ import { TelegramSupportButton } from './components/TelegramSupportButton';
 import { TestimonialsSection } from './components/TestimonialsSection';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { useAuth } from './context/AuthContext';
+import { resolveBtcReceiverAddress } from './lib/paymentConfig';
 import { CATEGORIES, CERTIFICATES, PRODUCTS, STORE_CONFIG, TESTIMONIALS } from './products.js';
 import { CartItem, PolicyType, Product, ProductVariant } from './types';
 
@@ -102,6 +103,9 @@ export default function App() {
       phone: websiteSettings?.supportPhone || STORE_CONFIG.contact.phone,
     }),
     [websiteSettings]
+  );
+  const effectiveBtcReceiverAddress = resolveBtcReceiverAddress(
+    websiteSettings?.btcReceiverAddress
   );
 
   useEffect(() => {
@@ -395,6 +399,7 @@ export default function App() {
             shippingFee={shippingFee}
             total={grandTotal}
             selectedCountry={selectedCountry}
+            btcReceiverAddress={effectiveBtcReceiverAddress}
             onCountryChange={setSelectedCountry}
             onBackToStore={() => {
               setCurrentView('store');

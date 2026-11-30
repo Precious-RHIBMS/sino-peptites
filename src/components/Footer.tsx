@@ -39,9 +39,14 @@ export function Footer({
               <CreditCard className="h-5 w-5 text-[#1E90FF]" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="font-serif text-base font-bold text-white">Credit &amp; Debit Cards</h3>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-serif text-base font-bold text-white">Credit &amp; Debit Cards</h3>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-amber-300">
+                  Unavailable
+                </span>
+              </div>
               <p className="mt-1 text-xs text-slate-400 leading-relaxed">
-                Instant settlement via Visa, Mastercard, and corporate procurement cards.
+                Card payment processing is not currently available until an approved processor is configured.
               </p>
             </div>
           </div>
@@ -51,9 +56,14 @@ export function Footer({
               <Building2 className="h-5 w-5 text-[#1E90FF]" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="font-serif text-base font-bold text-white">Direct Bank Transfer</h3>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-serif text-base font-bold text-white">Direct Bank Transfer</h3>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-amber-300">
+                  Unavailable
+                </span>
+              </div>
               <p className="mt-1 text-xs text-slate-400 leading-relaxed">
-                ACH, SEPA, and international wire transfers with 48-hour batch reservation.
+                Bank transfer instructions are unavailable until an approved payment arrangement is configured.
               </p>
             </div>
           </div>
@@ -65,12 +75,12 @@ export function Footer({
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-serif text-base font-bold text-white">Bitcoin (BTC)</h3>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-amber-300">
-                  Coming Soon
+                <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-400">
+                  Enabled
                 </span>
               </div>
               <p className="mt-1 text-xs text-slate-400 leading-relaxed">
-                Verified Bitcoin (BTC) settlement support is coming soon upon payment processor integration.
+                Direct Bitcoin (BTC) settlement is enabled at checkout using our verified storefront receiver address.
               </p>
             </div>
           </div>

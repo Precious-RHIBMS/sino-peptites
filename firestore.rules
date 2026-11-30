@@ -116,6 +116,13 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidBtcAddress(address) {
+      return address is string
+        && address.size() >= 26
+        && address.size() <= 90
+        && address.matches('^(bc1[ac-hj-np-z02-9]{25,87}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$');
+    }
+
     function isValidWebsiteSettings(data) {
       return data.keys().hasAll([
           'brandName',
@@ -132,6 +139,7 @@ service cloud.firestore {
           'supportEmail',
           'supportPhone',
           'announcementEnabled',
+          'btcReceiverAddress',
           'updatedAt',
           'updatedBy'
         ])
@@ -152,6 +160,7 @@ service cloud.firestore {
         && data.supportPhone.size() <= 40
         && !data.supportPhone.matches('^\\s*$')
         && data.announcementEnabled is bool
+        && (!('btcReceiverAddress' in data) || isValidBtcAddress(data.btcReceiverAddress))
         && data.updatedAt is timestamp
         && data.updatedBy is string && isValidId(data.updatedBy);
     }
@@ -297,6 +306,7 @@ service cloud.firestore {
           'supportEmail',
           'supportPhone',
           'announcementEnabled',
+          'btcReceiverAddress',
           'updatedAt',
           'updatedBy'
         ]);
