@@ -137,4 +137,11 @@ export interface SupportMessage {
   updatedAt?: unknown;
 }
 
+export interface AdminOverviewStats {
+  totalCustomers: number;
+  totalSupportMessages: number;
+  openSupportMessages: number;
+  inProgressSupportMessages: number;
+  resolvedSupportMessages: number;
+}
 

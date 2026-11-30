@@ -1,12 +1,14 @@
 import { FirebaseError } from 'firebase/app';
 import {
   Auth,
+  GoogleAuthProvider,
   User,
   createUserWithEmailAndPassword,
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile,
 } from 'firebase/auth';
@@ -17,6 +19,8 @@ import {
   updateCustomerProfile,
 } from './firestoreService';
 
+const pendingProfileSetupByUid = new Map<string, Promise<void>>();
+
 function requireAuth(): Auth {
   if (!auth) {
     throw new Error(
@@ -24,6 +28,64 @@ function requireAuth(): Auth {
     );
   }
   return auth;
+}
+
+/**
+ * Awaits any in-flight initial Firestore profile setup for the given UID so
+ * concurrent auth listeners do not overwrite a newly created profile with null.
+ */
+export async function waitForPendingProfileSetup(uid: string): Promise<void> {
+  const pending = pendingProfileSetupByUid.get(uid);
+  if (pending) {
+    await pending;
+  }
+}
+
+async function ensureCustomerProfileForUser(
+  user: User,
+  fallbackDisplayName: string,
+  preferredCountry = 'United States'
+): Promise<void> {
+  const inFlight = pendingProfileSetupByUid.get(user.uid);
+  if (inFlight) {
+    await inFlight;
+    return;
+  }
+
+  const task = (async () => {
+    const existing = await getCustomerProfile(user.uid);
+    if (!existing) {
+      const cleanEmail = user.email?.trim() || '';
+      if (!cleanEmail) {
+        throw new Error(
+          'Your Google account did not return an email address required for profile creation.'
+        );
+      }
+      await createInitialCustomerProfile({
+        uid: user.uid,
+        email: cleanEmail,
+        displayName:
+          user.displayName?.trim() ||
+          fallbackDisplayName.trim() ||
+          cleanEmail.split('@')[0] ||
+          'Customer',
+        preferredCountry,
+        emailVerified: Boolean(user.emailVerified),
+      });
+    } else if (user.emailVerified && !existing.emailVerified) {
+      await user.getIdToken(true);
+      await updateCustomerProfile(user.uid, {
+        emailVerified: true,
+      });
+    }
+  })();
+
+  pendingProfileSetupByUid.set(user.uid, task);
+  try {
+    await task;
+  } finally {
+    pendingProfileSetupByUid.delete(user.uid);
+  }
 }
 
 /**
@@ -48,8 +110,17 @@ export function mapAuthError(error: unknown): string {
         return 'Too many attempts. Please wait a few minutes and try again.';
       case 'auth/user-token-expired':
         return 'Your session expired. Please sign in again to continue.';
+      case 'auth/popup-closed-by-user':
+      case 'auth/cancelled-popup-request':
+        return 'Google sign-in was cancelled before completion. You can try again anytime.';
+      case 'auth/popup-blocked':
+        return 'The sign-in popup was blocked by your browser. Please allow popups for this site and try again.';
+      case 'auth/account-exists-with-different-credential':
+        return 'An account already exists with this email using another sign-in method. Please sign in with your email and password.';
+      case 'auth/unauthorized-domain':
+        return 'This domain is not yet authorized for authentication in the Firebase Console.';
       case 'auth/operation-not-allowed':
-        return 'Email/Password sign-in is not yet enabled in the Firebase Console.';
+        return 'This sign-in provider is not yet enabled in the Firebase Console.';
       case 'auth/network-request-failed':
         return 'Network connection failed. Please check your internet connection and retry.';
       default:
@@ -76,19 +147,28 @@ export async function registerCustomer(params: {
   const firebaseAuth = requireAuth();
   const credential = await createUserWithEmailAndPassword(firebaseAuth, cleanEmail, params.password);
 
-  if (cleanName) {
-    await updateProfile(credential.user, { displayName: cleanName });
+  const setupTask = (async () => {
+    if (cleanName) {
+      await updateProfile(credential.user, { displayName: cleanName });
+    }
+
+    await sendEmailVerification(credential.user);
+
+    await createInitialCustomerProfile({
+      uid: credential.user.uid,
+      email: credential.user.email || cleanEmail,
+      displayName: cleanName || cleanEmail.split('@')[0] || 'Customer',
+      preferredCountry: params.preferredCountry,
+      emailVerified: credential.user.emailVerified,
+    });
+  })();
+
+  pendingProfileSetupByUid.set(credential.user.uid, setupTask);
+  try {
+    await setupTask;
+  } finally {
+    pendingProfileSetupByUid.delete(credential.user.uid);
   }
-
-  await sendEmailVerification(credential.user);
-
-  await createInitialCustomerProfile({
-    uid: credential.user.uid,
-    email: credential.user.email || cleanEmail,
-    displayName: cleanName || cleanEmail.split('@')[0] || 'Customer',
-    preferredCountry: params.preferredCountry,
-    emailVerified: credential.user.emailVerified,
-  });
 
   return credential.user;
 }
@@ -104,22 +184,29 @@ export async function loginCustomer(params: {
     params.password
   );
 
-  // Sync customer profile if missing or verification state changed
-  const existing = await getCustomerProfile(credential.user.uid);
-  if (!existing) {
-    await createInitialCustomerProfile({
-      uid: credential.user.uid,
-      email: credential.user.email || params.email.trim(),
-      displayName:
-        credential.user.displayName || params.email.trim().split('@')[0] || 'Customer',
-      preferredCountry: 'United States',
-      emailVerified: credential.user.emailVerified,
-    });
-  } else if (credential.user.emailVerified && !existing.emailVerified) {
-    await updateCustomerProfile(credential.user.uid, {
-      emailVerified: true,
-    });
-  }
+  await ensureCustomerProfileForUser(
+    credential.user,
+    params.email.trim().split('@')[0] || 'Customer',
+    'United States'
+  );
+
+  return credential.user;
+}
+
+export async function loginWithGoogle(params?: {
+  preferredCountry?: string;
+}): Promise<User> {
+  const firebaseAuth = requireAuth();
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  const credential = await signInWithPopup(firebaseAuth, provider);
+
+  await ensureCustomerProfileForUser(
+    credential.user,
+    credential.user.email?.split('@')[0] || 'Customer',
+    params?.preferredCountry || 'United States'
+  );
 
   return credential.user;
 }

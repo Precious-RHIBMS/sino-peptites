@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   ImagePlus,
+  LayoutDashboard,
   Loader2,
   LogOut,
   MailCheck,
@@ -20,6 +21,7 @@ interface AuthModalProps {
   selectedCountry: string;
   onCountryChange: (country: string) => void;
   onClose: () => void;
+  onOpenAdminDashboard?: () => void;
 }
 
 type AuthTab = 'login' | 'register' | 'reset';
@@ -47,6 +49,7 @@ export function AuthModal({
   selectedCountry,
   onCountryChange,
   onClose,
+  onOpenAdminDashboard,
 }: AuthModalProps) {
   const {
     user,
@@ -59,6 +62,7 @@ export function AuthModal({
     clearError,
     register,
     login,
+    loginGoogle,
     logout,
     sendPasswordReset,
     resendVerification,
@@ -152,6 +156,19 @@ export function AuthModal({
       onCountryChange(country);
       setPassword('');
       setNotice('Account created. A verification link has been sent to your email.');
+    }
+  };
+
+  const handleGoogleAuth = async () => {
+    setNotice('');
+    const preferredCountry = authTab === 'register' ? country : selectedCountry;
+    const ok = await loginGoogle({ preferredCountry });
+    if (ok) {
+      if (authTab === 'register') {
+        onCountryChange(country);
+      }
+      setPassword('');
+      setNotice('Signed in with Google.');
     }
   };
 
@@ -453,6 +470,49 @@ export function AuthModal({
                 </button>
               </form>
             )}
+
+            {(authTab === 'login' || authTab === 'register') && (
+              <div className="mt-5">
+                <div className="relative flex items-center justify-center mb-4">
+                  <span className="h-px flex-1 bg-white/10" aria-hidden="true" />
+                  <span className="px-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                    or
+                  </span>
+                  <span className="h-px flex-1 bg-white/10" aria-hidden="true" />
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={handleGoogleAuth}
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-900 text-sm font-semibold transition-colors shadow-sm"
+                >
+                  {isBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-slate-700" aria-hidden="true" />
+                  ) : (
+                    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="#4285F4"
+                        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.08.73-2.46 1.16-4.22 1.16-3.24 0-5.99-2.19-6.97-5.13H1.02v3.14C3.05 21.2 7.23 24 12 24Z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.03 14.02c-.25-.73-.39-1.51-.39-2.32s.14-1.59.39-2.32V6.24H1.02C.37 7.54 0 9 0 11.7s.37 4.16 1.02 5.46l4.01-3.14Z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 4.75c1.8 0 3.41.62 4.68 1.83l3.51-3.51C18.07 1.19 15.3 0 12 0 7.23 0 3.05 2.8 1.02 6.24l4.01 3.14C6.01 6.94 8.76 4.75 12 4.75Z"
+                      />
+                    </svg>
+                  )}
+                  <span>Continue with Google</span>
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           /* Signed-In Account Console */
@@ -476,15 +536,30 @@ export function AuthModal({
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={logout}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-semibold text-slate-200 transition-colors"
-              >
-                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                Sign Out
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {isAdmin && onOpenAdminDashboard && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenAdminDashboard();
+                    }}
+                    className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-[#1673D6] hover:bg-[#1E90FF] text-xs font-semibold text-white transition-colors"
+                  >
+                    <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
+                    Admin Dashboard
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={logout}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-semibold text-slate-200 transition-colors"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  Sign Out
+                </button>
+              </div>
             </div>
 
             {!user.emailVerified && (

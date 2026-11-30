@@ -12,18 +12,21 @@ import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
 import {
   loginCustomer,
+  loginWithGoogle,
   logoutCustomer,
   mapAuthError,
   refreshCurrentUser,
   registerCustomer,
   requestPasswordReset,
   resendVerificationEmail,
+  waitForPendingProfileSetup,
 } from '../services/authService';
 import {
   ADMIN_OWNER_EMAIL,
   getCustomerProfile,
   getPublicWebsiteSettings,
   getUserPreferences,
+  savePublicWebsiteSettings,
   saveUserPreferences,
   submitSupportMessage,
   subscribeToUserSupportMessages,
@@ -69,6 +72,7 @@ interface AuthContextValue {
     preferredCountry: string;
   }) => Promise<boolean>;
   login: (params: { email: string; password: string }) => Promise<boolean>;
+  loginGoogle: (params?: { preferredCountry?: string }) => Promise<boolean>;
   logout: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<boolean>;
   resendVerification: () => Promise<boolean>;
@@ -85,6 +89,14 @@ interface AuthContextValue {
     cookieConsent: CookieConsentValue;
   }) => Promise<boolean>;
   sendSupportMessage: (params: { subject: string; message: string }) => Promise<boolean>;
+  refreshWebsiteSettings: () => Promise<WebsiteSettings | null>;
+  updateWebsiteSettings: (params: {
+    brandName: string;
+    tagline: string;
+    supportEmail: string;
+    supportPhone: string;
+    announcementEnabled: boolean;
+  }) => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -105,6 +117,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const emailSyncInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
 
   const clearError = useCallback(() => setError(null), []);
+
+  const refreshWebsiteSettings = useCallback(async (): Promise<WebsiteSettings | null> => {
+    if (!isFirebaseConfigured) return null;
+    try {
+      const settings = await getPublicWebsiteSettings();
+      if (settings) {
+        setWebsiteSettings(settings);
+      }
+      return settings;
+    } catch {
+      return null;
+    }
+  }, []);
 
   // Load optional public website settings once on mount
   useEffect(() => {
@@ -155,6 +180,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const activeUid = firebaseUser.uid;
 
       try {
+        await waitForPendingProfileSetup(activeUid).catch(() => undefined);
+
         const [loadedProfile, loadedPrefs] = await Promise.all([
           getCustomerProfile(activeUid).catch(() => null),
           getUserPreferences(activeUid).catch(() => null),
@@ -263,6 +290,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         getCustomerProfile(signedIn.uid).catch(() => null),
         getUserPreferences(signedIn.uid).catch(() => null),
       ]);
+      setProfile(loadedProfile);
+      setPreferences(loadedPrefs);
+      return true;
+    } catch (err) {
+      setError(formatContextError(err));
+      return false;
+    } finally {
+      setIsBusy(false);
+    }
+  }, []);
+
+  const loginGoogle = useCallback(async (params?: { preferredCountry?: string }) => {
+    setIsBusy(true);
+    setError(null);
+    try {
+      const signedIn = await loginWithGoogle(params);
+      const [loadedProfile, loadedPrefs] = await Promise.all([
+        getCustomerProfile(signedIn.uid).catch(() => null),
+        getUserPreferences(signedIn.uid).catch(() => null),
+      ]);
+      if (loadedProfile?.emailVerified) {
+        syncedEmailUidsRef.current.add(signedIn.uid);
+      }
       setProfile(loadedProfile);
       setPreferences(loadedPrefs);
       return true;
@@ -429,7 +479,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isAdmin = Boolean(
     user &&
       user.emailVerified &&
-      user.email?.toLowerCase() === ADMIN_OWNER_EMAIL.toLowerCase()
+      user.email === ADMIN_OWNER_EMAIL
+  );
+
+  const updateWebsiteSettings = useCallback(
+    async (params: {
+      brandName: string;
+      tagline: string;
+      supportEmail: string;
+      supportPhone: string;
+      announcementEnabled: boolean;
+    }) => {
+      if (!user || !user.emailVerified || user.email !== ADMIN_OWNER_EMAIL) {
+        setError('Administrator authorization is required to update website settings.');
+        return false;
+      }
+      setIsBusy(true);
+      setError(null);
+      try {
+        await user.getIdToken(true);
+        await savePublicWebsiteSettings({
+          ...params,
+          updatedBy: user.uid,
+        });
+        await refreshWebsiteSettings();
+        return true;
+      } catch (err) {
+        setError(formatContextError(err));
+        return false;
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    [user, refreshWebsiteSettings]
   );
 
   const value = useMemo<AuthContextValue>(
@@ -446,6 +528,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearError,
       register,
       login,
+      loginGoogle,
       logout,
       sendPasswordReset,
       resendVerification,
@@ -453,6 +536,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       saveProfile,
       savePreferences,
       sendSupportMessage,
+      refreshWebsiteSettings,
+      updateWebsiteSettings,
     }),
     [
       user,
@@ -468,6 +553,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearError,
       register,
       login,
+      loginGoogle,
       logout,
       sendPasswordReset,
       resendVerification,
@@ -475,6 +561,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       saveProfile,
       savePreferences,
       sendSupportMessage,
+      refreshWebsiteSettings,
+      updateWebsiteSettings,
     ]
   );
 

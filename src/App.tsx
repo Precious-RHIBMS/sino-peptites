@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AboutPage } from './components/AboutPage';
 import { AnnouncementBar } from './components/AnnouncementBar';
 import { AuthModal } from './components/AuthModal';
@@ -16,9 +16,14 @@ import { ProductModal } from './components/ProductModal';
 import { StoryAndCertificates } from './components/StoryAndCertificates';
 import { TelegramSupportButton } from './components/TelegramSupportButton';
 import { TestimonialsSection } from './components/TestimonialsSection';
+import { AdminDashboard } from './components/admin/AdminDashboard';
 import { useAuth } from './context/AuthContext';
 import { CATEGORIES, CERTIFICATES, PRODUCTS, STORE_CONFIG, TESTIMONIALS } from './products.js';
 import { CartItem, PolicyType, Product, ProductVariant } from './types';
+
+function isAdminPath(pathname: string): boolean {
+  return pathname === '/admin' || pathname.startsWith('/admin/');
+}
 
 const CART_STORAGE_KEY = 'sinopepts_cart_v1';
 const COUNTRY_STORAGE_KEY = 'sinopepts_country_v1';
@@ -58,7 +63,10 @@ function loadStoredCountry(): string {
  * Runs fully client-side from local products.js catalog with safe localStorage UI persistence.
  */
 export default function App() {
-  const { user, profile, preferences, websiteSettings } = useAuth();
+  const { user, profile, preferences, websiteSettings, authReady, isAdmin } = useAuth();
+  const [pathname, setPathname] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.pathname : '/'
+  );
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
@@ -71,6 +79,17 @@ export default function App() {
   const [activePolicy, setActivePolicy] = useState<PolicyType>(null);
   const [selectedCountry, setSelectedCountry] = useState<string>(loadStoredCountry);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>('');
+  const promptedAdminLoginRef = useRef<boolean>(false);
+
+  const isAdminRoute = isAdminPath(pathname);
+
+  const navigateToPath = (nextPath: string) => {
+    if (typeof window !== 'undefined' && window.location.pathname !== nextPath) {
+      window.history.pushState(null, '', nextPath);
+    }
+    setPathname(nextPath);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const effectiveBrandName = websiteSettings?.brandName || STORE_CONFIG.brandName;
   const effectiveTagline = websiteSettings?.tagline || STORE_CONFIG.tagline;
@@ -109,14 +128,45 @@ export default function App() {
   }, [selectedCountry]);
 
   useEffect(() => {
-    if (currentView === 'about') {
+    const handlePopState = () => {
+      setPathname(window.location.pathname);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Automatically prompt login when an unauthenticated visitor hits /admin
+  useEffect(() => {
+    if (!isAdminRoute) {
+      promptedAdminLoginRef.current = false;
+      return;
+    }
+    if (!authReady) return;
+
+    if (!user) {
+      if (!promptedAdminLoginRef.current) {
+        promptedAdminLoginRef.current = true;
+        setIsAccountOpen(true);
+      }
+    } else {
+      promptedAdminLoginRef.current = false;
+      if (isAdmin && isAccountOpen) {
+        setIsAccountOpen(false);
+      }
+    }
+  }, [isAdminRoute, authReady, user, isAdmin, isAccountOpen]);
+
+  useEffect(() => {
+    if (isAdminRoute) {
+      document.title = `Admin Dashboard — ${effectiveBrandName}`;
+    } else if (currentView === 'about') {
       document.title = `About — ${effectiveBrandName}`;
     } else if (currentView === 'checkout') {
       document.title = `Checkout — ${effectiveBrandName}`;
     } else {
       document.title = `${effectiveBrandName} — ${effectiveTagline}`;
     }
-  }, [currentView, effectiveBrandName, effectiveTagline]);
+  }, [isAdminRoute, currentView, effectiveBrandName, effectiveTagline]);
 
   // Derived cart totals recalculated on every state update
   const cartCount = useMemo(
@@ -279,6 +329,25 @@ export default function App() {
     setCartItems([]);
   };
 
+  if (isAdminRoute) {
+    return (
+      <>
+        <AdminDashboard
+          brandName={effectiveBrandName}
+          onExitAdmin={() => navigateToPath('/')}
+          onOpenLogin={() => setIsAccountOpen(true)}
+        />
+        <AuthModal
+          isOpen={isAccountOpen}
+          selectedCountry={selectedCountry}
+          onCountryChange={setSelectedCountry}
+          onClose={() => setIsAccountOpen(false)}
+          onOpenAdminDashboard={() => navigateToPath('/admin')}
+        />
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-[#050B14] text-slate-200">
       <a
@@ -431,6 +500,7 @@ export default function App() {
         selectedCountry={selectedCountry}
         onCountryChange={setSelectedCountry}
         onClose={() => setIsAccountOpen(false)}
+        onOpenAdminDashboard={() => navigateToPath('/admin')}
       />
 
       {/* 12. Dismissible Cookie Banner */}

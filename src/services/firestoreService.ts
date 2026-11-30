@@ -3,6 +3,7 @@ import {
   Unsubscribe,
   collection,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   limit,
@@ -16,9 +17,11 @@ import {
 import { db } from '../lib/firebase';
 import { OperationType, handleFirestoreError } from '../lib/firestoreErrors';
 import {
+  AdminOverviewStats,
   CookieConsentValue,
   CustomerProfile,
   SupportMessage,
+  SupportMessageStatus,
   UserPreferences,
   WebsiteSettings,
 } from '../types';
@@ -187,6 +190,89 @@ export async function getPublicWebsiteSettings(): Promise<WebsiteSettings | null
   }
 }
 
+const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export async function savePublicWebsiteSettings(params: {
+  brandName: string;
+  tagline: string;
+  supportEmail: string;
+  supportPhone: string;
+  announcementEnabled: boolean;
+  updatedBy: string;
+}): Promise<void> {
+  const safeAdminUid = assertValidId(params.updatedBy, 'administrator');
+  const brandName = sanitizeText(params.brandName, 80);
+  const tagline = sanitizeText(params.tagline, 200);
+  const supportEmail = sanitizeText(params.supportEmail, 254);
+  const supportPhone = sanitizeText(params.supportPhone, 40);
+
+  if (brandName.length < 1) {
+    throw new Error('Brand name is required (1–80 characters).');
+  }
+  if (tagline.length < 1) {
+    throw new Error('Tagline is required (1–200 characters).');
+  }
+  if (supportEmail.length < 3 || !SIMPLE_EMAIL_REGEX.test(supportEmail)) {
+    throw new Error('Please enter a valid support email address.');
+  }
+  if (supportPhone.length < 3) {
+    throw new Error('Support phone number must be at least 3 characters.');
+  }
+
+  const path = 'settings/public';
+  const payload = {
+    brandName,
+    tagline,
+    supportEmail,
+    supportPhone,
+    announcementEnabled: Boolean(params.announcementEnabled),
+    updatedAt: serverTimestamp(),
+    updatedBy: safeAdminUid,
+  };
+
+  try {
+    await setDoc(doc(requireDb(), 'settings', 'public'), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
+  const firestore = requireDb();
+
+  let totalCustomers = 0;
+  try {
+    const usersCountSnap = await getCountFromServer(collection(firestore, 'users'));
+    totalCustomers = usersCountSnap.data().count;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'users');
+  }
+
+  try {
+    const supportSnap = await getDocs(collection(firestore, 'supportMessages'));
+    let openSupportMessages = 0;
+    let inProgressSupportMessages = 0;
+    let resolvedSupportMessages = 0;
+
+    supportSnap.docs.forEach((entry) => {
+      const status = (entry.data() as { status?: string }).status;
+      if (status === 'open') openSupportMessages += 1;
+      else if (status === 'in_progress') inProgressSupportMessages += 1;
+      else if (status === 'resolved') resolvedSupportMessages += 1;
+    });
+
+    return {
+      totalCustomers,
+      totalSupportMessages: supportSnap.size,
+      openSupportMessages,
+      inProgressSupportMessages,
+      resolvedSupportMessages,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'supportMessages');
+  }
+}
+
 export async function submitSupportMessage(params: {
   userId: string;
   senderName: string;
@@ -271,3 +357,123 @@ export function subscribeToUserSupportMessages(
     }
   );
 }
+
+export async function listAllCustomers(): Promise<CustomerProfile[]> {
+  const path = 'users';
+  try {
+    const snap = await getDocs(collection(requireDb(), 'users'));
+    return snap.docs.map((d) => d.data() as CustomerProfile);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function adminUpdateCustomerProfile(
+  uid: string,
+  updates: {
+    displayName: string;
+    phone: string;
+    preferredCountry: string;
+  }
+): Promise<void> {
+  const safeUid = assertValidId(uid, 'user');
+  const displayName = sanitizeText(updates.displayName, 100);
+  const phone = sanitizeText(updates.phone, 30);
+  const preferredCountry = sanitizeText(updates.preferredCountry, 80);
+
+  if (displayName.length < 1) {
+    throw new Error('Display name is required (1–100 characters).');
+  }
+  if (preferredCountry.length < 2) {
+    throw new Error('Preferred country must be at least 2 characters.');
+  }
+
+  const path = `users/${safeUid}`;
+  try {
+    await updateDoc(doc(requireDb(), 'users', safeUid), {
+      displayName,
+      phone,
+      preferredCountry,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function listAllSupportMessages(): Promise<SupportMessage[]> {
+  const path = 'supportMessages';
+  try {
+    const snap = await getDocs(collection(requireDb(), 'supportMessages'));
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<SupportMessage, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export function subscribeToAllSupportMessages(
+  onData: (messages: SupportMessage[]) => void,
+  onError?: (error: unknown) => void
+): Unsubscribe {
+  const path = 'supportMessages';
+  const colRef = collection(requireDb(), 'supportMessages');
+
+  return onSnapshot(
+    colRef,
+    (snapshot) => {
+      const items = snapshot.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<SupportMessage, 'id'>),
+      }));
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (formattedError) {
+        if (onError) {
+          onError(formattedError);
+        } else {
+          throw formattedError;
+        }
+      }
+    }
+  );
+}
+
+export function getAllowedNextSupportStatus(
+  currentStatus: SupportMessageStatus
+): SupportMessageStatus | null {
+  if (currentStatus === 'open') return 'in_progress';
+  if (currentStatus === 'in_progress') return 'resolved';
+  return null;
+}
+
+export async function adminUpdateSupportMessageStatus(params: {
+  messageId: string;
+  currentStatus: SupportMessageStatus;
+  nextStatus: SupportMessageStatus;
+}): Promise<void> {
+  const safeId = assertValidId(params.messageId, 'support message');
+  const permittedNext = getAllowedNextSupportStatus(params.currentStatus);
+
+  if (!permittedNext || params.nextStatus !== permittedNext) {
+    throw new Error(
+      'Invalid support status transition. Only Open → In Progress and In Progress → Resolved are permitted.'
+    );
+  }
+
+  const path = `supportMessages/${safeId}`;
+  try {
+    await updateDoc(doc(requireDb(), 'supportMessages', safeId), {
+      status: params.nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+

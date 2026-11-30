@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Bot,
   Loader2,
+  Lock,
   MessageSquareText,
   RotateCcw,
   Send,
@@ -11,6 +12,10 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+
+const MAX_CLIENT_MESSAGE_CHARS = 2000;
+const MAX_CLIENT_HISTORY_TURNS = 12;
 
 type AssistantRoleId = 'research' | 'fast' | 'coa';
 
@@ -80,8 +85,11 @@ function createMessageId(): string {
  * Streams responses from `/api/chat` and maintains full conversation history per session.
  */
 export function GeminiChatWidget() {
+  const { user } = useAuth();
+  const isVerifiedUser = Boolean(user && user.emailVerified);
+
   const [isOpen, setIsOpen] = useState(false);
-  const [roleId, setRoleId] = useState<AssistantRoleId>('research');
+  const [roleId, setRoleId] = useState<AssistantRoleId>('fast');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -93,7 +101,13 @@ export function GeminiChatWidget() {
   const headingId = useId();
   const inputId = useId();
 
-  const activeRole = ROLE_OPTIONS.find((r) => r.id === roleId) ?? ROLE_OPTIONS[0];
+  const activeRole = ROLE_OPTIONS.find((r) => r.id === roleId) ?? ROLE_OPTIONS[1];
+
+  useEffect(() => {
+    if (!isVerifiedUser && roleId !== 'fast') {
+      setRoleId('fast');
+    }
+  }, [isVerifiedUser, roleId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -133,15 +147,22 @@ export function GeminiChatWidget() {
   };
 
   const sendMessage = async (rawText: string) => {
-    const trimmed = rawText.trim();
+    const trimmed = rawText.trim().slice(0, MAX_CLIENT_MESSAGE_CHARS);
     if (!trimmed || isStreaming) return;
+
+    const effectiveRoleId: AssistantRoleId =
+      roleId !== 'fast' && !isVerifiedUser ? 'fast' : roleId;
 
     setErrorMessage('');
     setInput('');
 
     const historyPayload = messages
       .filter((m) => m.text.trim().length > 0)
-      .map((m) => ({ role: m.role, text: m.text }));
+      .slice(-MAX_CLIENT_HISTORY_TURNS)
+      .map((m) => ({
+        role: m.role,
+        text: m.text.trim().slice(0, MAX_CLIENT_MESSAGE_CHARS),
+      }));
 
     const userMsg: ChatMessage = {
       id: createMessageId(),
@@ -149,11 +170,13 @@ export function GeminiChatWidget() {
       text: trimmed,
     };
     const assistantMsgId = createMessageId();
+    const effectiveRoleOption =
+      ROLE_OPTIONS.find((r) => r.id === effectiveRoleId) ?? ROLE_OPTIONS[1];
     const placeholderAssistant: ChatMessage = {
       id: assistantMsgId,
       role: 'model',
       text: '',
-      modelLabel: activeRole.model,
+      modelLabel: effectiveRoleOption.model,
     };
 
     setMessages((prev) => [...prev, userMsg, placeholderAssistant]);
@@ -163,13 +186,23 @@ export function GeminiChatWidget() {
     abortControllerRef.current = controller;
 
     try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (user) {
+        const idToken = await user.getIdToken();
+        if (idToken) {
+          headers.Authorization = `Bearer ${idToken}`;
+        }
+      }
+
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           message: trimmed,
           history: historyPayload,
-          roleId,
+          roleId: effectiveRoleId,
         }),
         signal: controller.signal,
       });
@@ -325,23 +358,41 @@ export function GeminiChatWidget() {
             <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Assistant role">
               {ROLE_OPTIONS.map((option) => {
                 const isSelected = option.id === roleId;
+                const requiresVerifiedAccount = option.id !== 'fast';
+                const isLocked = requiresVerifiedAccount && !isVerifiedUser;
                 return (
                   <button
                     key={option.id}
                     type="button"
                     aria-pressed={isSelected}
                     disabled={isStreaming}
+                    title={
+                      isLocked
+                        ? 'Sign in with a verified account to unlock this specialist role'
+                        : option.title
+                    }
                     onClick={() => {
+                      if (isLocked) {
+                        setErrorMessage(
+                          user
+                            ? 'Verify your email address to use Research or COA specialists. Fast Concierge remains available.'
+                            : 'Sign in with a verified account to use Research or COA specialists. Fast Concierge works without signing in.'
+                        );
+                        return;
+                      }
                       setRoleId(option.id);
                       setErrorMessage('');
                     }}
                     className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors inline-flex items-center justify-center gap-1 ${
                       isSelected
                         ? 'bg-[#1673D6] text-white'
-                        : 'bg-[#050B14] border border-white/10 text-slate-300 hover:text-white'
+                        : isLocked
+                          ? 'bg-[#050B14] border border-white/10 text-slate-400 hover:text-slate-200'
+                          : 'bg-[#050B14] border border-white/10 text-slate-300 hover:text-white'
                     }`}
                   >
                     {option.id === 'fast' && <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                    {isLocked && <Lock className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />}
                     <span className="truncate">{option.shortLabel}</span>
                   </button>
                 );
@@ -465,7 +516,7 @@ export function GeminiChatWidget() {
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="Ask about peptides, COAs, or shipping..."
-                maxLength={4000}
+                maxLength={MAX_CLIENT_MESSAGE_CHARS}
                 disabled={isStreaming}
                 className="flex-1 min-h-[42px] max-h-24 resize-none px-3 py-2.5 text-sm sm:text-xs bg-[#0A1220] text-white placeholder:text-slate-400 rounded-xl border border-white/15 focus:outline-none focus:border-[#1E90FF] disabled:opacity-60"
               />
