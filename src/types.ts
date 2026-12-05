@@ -122,6 +122,11 @@ export interface WebsiteSettings {
   supportPhone: string;
   announcementEnabled: boolean;
   btcReceiverAddress?: string;
+  bankName?: string;
+  bankAccountName?: string;
+  bankAccountNumber?: string;
+  bankRoutingCode?: string;
+  bankTransferInstructions?: string;
   updatedAt?: unknown;
   updatedBy: string;
 }

@@ -16,7 +16,11 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import { OperationType, handleFirestoreError } from '../lib/firestoreErrors';
-import { isValidBtcAddress, normalizeBtcAddress } from '../lib/paymentConfig';
+import {
+  isValidBtcAddress,
+  normalizeBtcAddress,
+  validateBankTransferInput,
+} from '../lib/paymentConfig';
 import {
   AdminOverviewStats,
   CookieConsentValue,
@@ -231,6 +235,11 @@ export async function savePublicWebsiteSettings(params: {
   supportPhone: string;
   announcementEnabled: boolean;
   btcReceiverAddress: string;
+  bankName?: string;
+  bankAccountName?: string;
+  bankAccountNumber?: string;
+  bankRoutingCode?: string;
+  bankTransferInstructions?: string;
   updatedBy: string;
 }): Promise<void> {
   const safeAdminUid = assertValidId(params.updatedBy, 'administrator');
@@ -256,8 +265,20 @@ export async function savePublicWebsiteSettings(params: {
     throw new Error('Please enter a valid Bitcoin (BTC) receiver address (Bech32 bc1... or legacy 1.../3...).');
   }
 
+  const bankValidation = validateBankTransferInput({
+    bankName: params.bankName,
+    bankAccountName: params.bankAccountName,
+    bankAccountNumber: params.bankAccountNumber,
+    bankRoutingCode: params.bankRoutingCode,
+    bankTransferInstructions: params.bankTransferInstructions,
+  });
+
+  if (bankValidation.error) {
+    throw new Error(bankValidation.error);
+  }
+
   const path = 'settings/public';
-  const payload = {
+  const payload: Record<string, unknown> = {
     brandName,
     tagline,
     supportEmail,
@@ -267,6 +288,18 @@ export async function savePublicWebsiteSettings(params: {
     updatedAt: serverTimestamp(),
     updatedBy: safeAdminUid,
   };
+
+  if (bankValidation.configured) {
+    payload.bankName = bankValidation.normalized.bankName;
+    payload.bankAccountName = bankValidation.normalized.bankAccountName;
+    payload.bankAccountNumber = bankValidation.normalized.bankAccountNumber;
+    if (bankValidation.normalized.bankRoutingCode) {
+      payload.bankRoutingCode = bankValidation.normalized.bankRoutingCode;
+    }
+    if (bankValidation.normalized.bankTransferInstructions) {
+      payload.bankTransferInstructions = bankValidation.normalized.bankTransferInstructions;
+    }
+  }
 
   try {
     await setDoc(doc(requireDb(), 'settings', 'public'), payload);

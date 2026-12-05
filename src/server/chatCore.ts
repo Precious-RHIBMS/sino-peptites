@@ -67,9 +67,9 @@ const coaDigest = CERTIFICATES.map(
 
 const storeDigest = `Brand: ${STORE_CONFIG.brandName}
 Tagline: ${STORE_CONFIG.tagline}
-Shipping: $${STORE_CONFIG.shippingFee.toFixed(2)} flat rate, complimentary over $${STORE_CONFIG.freeShippingThreshold.toFixed(2)}
-Payment Methods: Bitcoin (BTC) enabled at checkout; Credit & Debit Cards and Direct Bank Transfer currently unavailable
-Support Email: ${STORE_CONFIG.contact.email}
+Shipping: $${STORE_CONFIG.shippingFee.toFixed(2)} flat rate, complimentary insured delivery over $${STORE_CONFIG.freeShippingThreshold.toFixed(0)} (24–48h tracked dispatch).
+Payment Methods: Bitcoin (BTC) and Direct Bank Transfer settlement are supported at checkout (using the storefront's published Bitcoin address or admin-configured bank transfer instructions). Card payments are not accepted.
+Contact Email: ${STORE_CONFIG.contact.email}
 Support Hours: ${STORE_CONFIG.contact.hours}
 Location: ${STORE_CONFIG.contact.address}`;
 
@@ -101,11 +101,11 @@ ${catalogDigest}`,
     requiresVerifiedAuth: false,
     timeoutMs: FAST_STREAM_TIMEOUT_MS,
     systemInstruction: `You are the fast ${STORE_CONFIG.brandName} Store & Order Concierge.
-Provide crisp, direct answers on product availability, pack pricing, shipping rates, and checkout payment options.
+Provide crisp, direct answers on product availability, variant pricing, shipping rates, complimentary delivery thresholds, and Bitcoin (BTC) checkout.
 Rules:
-- Ground answers strictly in the store and catalog facts below.
-- Bitcoin (BTC) is active at checkout; Credit & Debit Cards and Direct Bank Transfer are currently unavailable.
-- Keep replies concise (2–4 clear sentences or short bullets).
+- Ground answers strictly in the storefront catalog and policies below.
+- State clearly when asked about payment options that Bitcoin (BTC) and Direct Bank Transfer (per the checkout instructions) are supported at checkout, and card payments are not offered.
+- Never provide medical advice or human dosing instructions; keep replies concise (2–4 clear sentences or short bullets).
 
 Store Information:
 ${storeDigest}

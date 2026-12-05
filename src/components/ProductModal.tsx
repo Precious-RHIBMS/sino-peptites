@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ImagePlus, Minus, Plus, ShieldCheck, ShoppingBag, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useProductImageUrls } from '../lib/storage';
-import { Product, ProductVariant } from '../types';
+import { Product } from '../types';
 import { useDialogAccessibility } from '../utils/useDialogAccessibility';
 import { AdminImageUpload } from './AdminImageUpload';
 import { ProductImageSkeleton, SafeImage } from './SafeImage';
@@ -11,46 +11,40 @@ interface ProductModalProps {
   product: Product | null;
   relatedProducts?: Product[];
   onClose: () => void;
+  onAddToCart: (product: Product, variantId: string, quantity: number) => void;
   onSelectRelatedProduct?: (product: Product) => void;
-  onAddToCart: (product: Product, variant: ProductVariant, quantity: number) => void;
 }
 
 /**
- * Product Detail Modal featuring variant size/quantity selection, live price updates,
- * quantity stepper, batch purity metadata, related product images, and Add to Cart action.
+ * Interactive Product Detail & Add-to-Cart Modal featuring variant selection,
+ * stock availability, quantity stepper, gallery thumbnails, admin image manager,
+ * and related formulations.
  */
 export function ProductModal({
   product,
   relatedProducts = [],
   onClose,
-  onSelectRelatedProduct,
   onAddToCart,
+  onSelectRelatedProduct,
 }: ProductModalProps) {
   const { isAdmin } = useAuth();
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
-  const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const [quantity, setQuantity] = useState<number>(1);
+  const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const [justAdded, setJustAdded] = useState<boolean>(false);
-  const [showAdminUpload, setShowAdminUpload] = useState<boolean>(false);
+  const [showAdminImages, setShowAdminImages] = useState<boolean>(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const addedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (product && product.variants.length > 0) {
       setSelectedVariantId(product.variants[0].id);
-      setActiveImageIndex(0);
       setQuantity(1);
+      setActiveImageIndex(0);
       setJustAdded(false);
-      setShowAdminUpload(false);
+      setShowAdminImages(false);
       dialogRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     }
-    return () => {
-      if (addedTimerRef.current) {
-        clearTimeout(addedTimerRef.current);
-        addedTimerRef.current = null;
-      }
-    };
   }, [product]);
 
   const modalImagePaths = useMemo(() => {
@@ -71,7 +65,6 @@ export function ProductModal({
 
   const activeVariant =
     product.variants.find((v) => v.id === selectedVariantId) ?? product.variants[0];
-  const lineTotal = activeVariant.price * quantity;
   const skeletonTone = product.imageBg === 'dark' ? 'dark' : 'light';
   const frameBg = skeletonTone === 'dark' ? 'bg-[#080C12]' : 'bg-white';
   const galleryImages =
@@ -86,15 +79,10 @@ export function ProductModal({
     activeImageSrc === undefined || (isModalImagesLoading && !activeImageSrc);
 
   const handleAdd = () => {
-    onAddToCart(product, activeVariant, quantity);
+    if (!activeVariant) return;
+    onAddToCart(product, activeVariant.id, quantity);
     setJustAdded(true);
-    if (addedTimerRef.current) {
-      clearTimeout(addedTimerRef.current);
-    }
-    addedTimerRef.current = setTimeout(() => {
-      setJustAdded(false);
-      addedTimerRef.current = null;
-    }, 1800);
+    window.setTimeout(() => setJustAdded(false), 1800);
   };
 
   return (
@@ -205,15 +193,28 @@ export function ProductModal({
             </div>
           </div>
 
-          {/* Right Purchase Module */}
+          {/* Right Selection & Add to Cart Panel */}
           <div className="md:col-span-7 p-6 sm:p-7 flex flex-col justify-between">
             <div>
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <span className="uppercase tracking-wider text-[#1E90FF] font-semibold">
-                  {product.categoryName}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono">{product.sku}</span>
+              <div className="flex items-center justify-between gap-2 text-xs text-slate-400 pr-10">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="uppercase tracking-wider text-[#1E90FF] font-semibold truncate">
+                    {product.categoryName}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono">{product.sku}</span>
+                </div>
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminImages((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#050B14] border border-white/15 hover:border-[#1E90FF] text-[11px] font-semibold text-[#1E90FF] shrink-0 transition-colors"
+                  >
+                    <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{showAdminImages ? 'Hide Image Manager' : 'Manage Image'}</span>
+                  </button>
+                )}
               </div>
 
               <h2
@@ -223,7 +224,7 @@ export function ProductModal({
                 {product.name}
               </h2>
 
-              <div className="mt-3 flex items-baseline gap-3">
+              <div className="mt-3 flex flex-wrap items-baseline gap-3">
                 {activeVariant.originalPrice && (
                   <span className="text-base font-mono text-slate-400 line-through tabular-nums">
                     ${activeVariant.originalPrice.toFixed(2)}
@@ -232,17 +233,28 @@ export function ProductModal({
                 <span className="text-2xl font-mono font-bold text-white tabular-nums">
                   ${activeVariant.price.toFixed(2)}
                 </span>
-                <span className="text-xs text-slate-400 font-mono tabular-nums">
+                <span className="text-xs text-emerald-400 font-mono font-medium">
                   {activeVariant.stock} units ready in lot
                 </span>
               </div>
 
               <p className="mt-4 text-sm text-slate-300 leading-relaxed">{product.description}</p>
 
+              {/* Admin Image Upload Panel (Protected by Verified Admin Role) */}
+              {isAdmin && showAdminImages && (
+                <div className="mt-5">
+                  <AdminImageUpload
+                    defaultTargetPath={product.image}
+                    productName={product.name}
+                    lockTargetPath
+                  />
+                </div>
+              )}
+
               {/* Variant Selector */}
               <div className="mt-6">
                 <span className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2.5">
-                  Select Vial Size / Pack Quantity
+                  Select Vial Size / Pack
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5" role="group" aria-label="Product size and pack options">
                   {product.variants.map((variant) => {
@@ -254,6 +266,7 @@ export function ProductModal({
                         aria-pressed={isSelected}
                         onClick={() => {
                           setSelectedVariantId(variant.id);
+                          setQuantity(1);
                           setJustAdded(false);
                         }}
                         className={`min-h-[48px] p-3 rounded-xl border text-left transition-all ${
@@ -275,75 +288,54 @@ export function ProductModal({
               </div>
             </div>
 
-            {/* Quantity Picker + Add to Cart */}
-            <div className="mt-7 pt-5 border-t border-white/10">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                <div className="inline-flex items-center justify-between bg-[#050B14] border border-white/15 rounded-xl px-1.5 py-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    aria-label="Decrease quantity"
-                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-200 hover:text-white hover:bg-white/10 transition-colors"
-                  >
-                    <Minus className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                  <span
-                    className="w-10 text-center font-mono text-sm font-semibold text-white tabular-nums"
-                    aria-live="polite"
-                  >
-                    {quantity}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((q) => Math.min(activeVariant.stock, q + 1))}
-                    aria-label="Increase quantity"
-                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-200 hover:text-white hover:bg-white/10 transition-colors"
-                  >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-
+            {/* Quantity Stepper & Add to Cart Action */}
+            <div className="mt-7 pt-5 border-t border-white/10 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="inline-flex items-center justify-between sm:justify-center bg-[#050B14] border border-white/15 rounded-xl px-1">
                 <button
                   type="button"
-                  onClick={handleAdd}
-                  className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#1673D6] hover:bg-[#1E90FF] text-white text-xs sm:text-sm font-semibold shadow-lg shadow-[#1E90FF]/20 transition-all whitespace-nowrap"
+                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                  aria-label="Decrease quantity"
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-200 hover:text-white transition-colors"
                 >
-                  {justAdded ? (
-                    <>
-                      <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      Added · ${lineTotal.toFixed(2)}
-                    </>
-                  ) : (
-                    <>
-                      <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      Add to Cart ·{' '}
-                      <span className="font-mono tabular-nums">${lineTotal.toFixed(2)}</span>
-                    </>
-                  )}
+                  <Minus className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <span
+                  aria-label="Selected quantity"
+                  className="w-10 text-center text-sm font-mono font-semibold text-white tabular-nums"
+                >
+                  {quantity}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQuantity((q) => Math.min(Math.max(1, activeVariant.stock), q + 1))}
+                  aria-label="Increase quantity"
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-200 hover:text-white transition-colors"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
-            </div>
 
-            {isAdmin && (
-              <div className="mt-4 pt-4 border-t border-white/10 space-y-3">
-                <button
-                  type="button"
-                  onClick={() => setShowAdminUpload((prev) => !prev)}
-                  className="min-h-[40px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#050B14] border border-[#1E90FF]/40 hover:border-[#1E90FF] text-xs font-semibold text-[#1E90FF] transition-colors"
-                >
-                  <ImagePlus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {showAdminUpload ? 'Hide Image Manager' : 'Admin: Manage Product Image'}
-                </button>
-
-                {showAdminUpload && (
-                  <AdminImageUpload
-                    defaultTargetPath={product.image}
-                    productName={product.name}
-                    lockTargetPath
-                  />
+              <button
+                type="button"
+                onClick={handleAdd}
+                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 py-3 px-5 rounded-xl bg-[#1673D6] hover:bg-[#1E90FF] text-white text-xs sm:text-sm font-semibold shadow-lg shadow-[#1E90FF]/20 transition-all whitespace-nowrap"
+              >
+                {justAdded ? (
+                  <>
+                    <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    Added to Cart
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    Add to Cart ·{' '}
+                    <span className="font-mono tabular-nums">
+                      ${(activeVariant.price * quantity).toFixed(2)}
+                    </span>
+                  </>
                 )}
-              </div>
-            )}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -356,7 +348,7 @@ export function ProductModal({
                   Related Formulations
                 </p>
                 <h3 className="font-serif text-lg font-bold text-white">
-                  Frequently Paired Research Items
+                  Related Research Reference Items
                 </h3>
               </div>
             </div>

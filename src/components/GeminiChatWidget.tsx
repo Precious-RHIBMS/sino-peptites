@@ -45,7 +45,7 @@ const ROLE_OPTIONS: RoleOption[] = [
     title: 'Fast Store & Order Concierge',
     shortLabel: 'Fast',
     model: 'gemini-3.1-flash-lite',
-    description: 'Rapid answers on pricing, shipping thresholds & checkout',
+    description: 'Rapid answers on catalog prices, shipping rates & Bitcoin checkout',
   },
   {
     id: 'coa',
@@ -63,14 +63,14 @@ const STARTER_PROMPTS: Record<AssistantRoleId, string[]> = {
     'How should lyophilized peptides be stored?',
   ],
   fast: [
-    'What is the free shipping threshold?',
-    'Which payment methods are currently active?',
-    'What pack sizes do you carry for Tesamorelin 10mg?',
+    'What is the flat-rate shipping fee and free threshold?',
+    'Which payment methods are supported at checkout?',
+    'What vial sizes are stocked for Tesamorelin 10mg?',
   ],
   coa: [
     'Explain your RP-HPLC and LC-MS testing panels.',
     'What endotoxin limit does your USP <85> screening meet?',
-    'Are printed batch COAs enclosed in every parcel?',
+    'Are batch COAs included with every shipment?',
   ],
 };
 
@@ -373,15 +373,13 @@ export function GeminiChatWidget() {
                     disabled={isStreaming}
                     title={
                       isLocked
-                        ? 'Sign in with a verified account to unlock this specialist role'
+                        ? 'Sign in with a verified email account to unlock this assistant role'
                         : option.title
                     }
                     onClick={() => {
                       if (isLocked) {
                         setErrorMessage(
-                          user
-                            ? 'Verify your email address to use Research or COA specialists. Fast Concierge remains available.'
-                            : 'Sign in with a verified account to use Research or COA specialists. Fast Concierge works without signing in.'
+                          'Sign in with a verified email account to unlock Research & COA roles. Fast Concierge is available to all visitors.'
                         );
                         return;
                       }
@@ -422,8 +420,8 @@ export function GeminiChatWidget() {
                     {activeRole.title}
                   </p>
                   <p className="mt-1 text-slate-300">
-                    Ask about peptide formulations, HPLC/LC-MS batch certificates, storage
-                    temperatures, or checkout options. Conversations stay active across turns.
+                    Ask about peptide formulations, HPLC/LC-MS batch certificates, shipping rates, or
+                    Bitcoin checkout. Conversations stay active across turns.
                   </p>
                 </div>
 

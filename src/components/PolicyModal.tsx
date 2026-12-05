@@ -12,7 +12,7 @@ interface PolicyModalProps {
 }
 
 /**
- * Displays Shipping Policy, Privacy Policy, or Terms of Service in an accessible modal.
+ * Displays Shipping Policy, Privacy Policy, or Terms of Sale in an accessible modal.
  */
 export function PolicyModal({
   policy,
@@ -34,20 +34,16 @@ export function PolicyModal({
       updated: 'Effective November 2026',
       sections: [
         {
-          heading: 'Flat-Rate & Complimentary Dispatch',
-          body: `All orders ship with insured, end-to-end carrier tracking at a flat rate of $${shippingFee.toFixed(
-            2
-          )}. Orders totaling $${freeThreshold.toFixed(
-            2
-          )} or more qualify automatically for complimentary insured delivery.`,
+          heading: 'Flat-Rate & Complimentary Insured Delivery',
+          body: `Domestic and international cold-chain orders dispatch within 24–48 business hours at a flat shipping rate of $${shippingFee.toFixed(2)}. Orders reaching $${freeThreshold.toFixed(0)} or more qualify automatically for complimentary tracked delivery.`,
         },
         {
-          heading: 'Temperature-Buffered Packaging',
-          body: 'Lyophilized peptide vials and temperature-sensitive formulations are packed in insulated sleeves alongside lot-matched Certificates of Analysis. Parcels leave our Portland facility within 24–48 business hours.',
+          heading: 'Discreet Cold-Chain Packaging',
+          body: 'All lyophilized vials are packed in temperature-buffered mailers with tamper-evident lot seals and enclosed batch Certificates of Analysis.',
         },
         {
-          heading: 'International Customs & Documentation',
-          body: 'Each international shipment includes full commercial laboratory nomenclature and purity certificates to facilitate smooth customs clearance.',
+          heading: 'Carrier Tracking & Confirmation',
+          body: 'Tracking credentials are issued upon payment confirmation and fulfillment desk clearance.',
         },
       ],
     },
@@ -56,30 +52,30 @@ export function PolicyModal({
       updated: 'Effective November 2026',
       sections: [
         {
-          heading: 'Minimal Data Collection',
-          body: 'We collect only the contact and shipping details required to fulfill your formulation order and issue batch documentation.',
+          heading: 'Account & Fulfillment Records',
+          body: 'Verified customer profiles, shipping preferences, and support tickets are stored strictly to fulfill orders, sync account settings, and provide customer assistance.',
         },
         {
-          heading: 'Payment Security',
-          body: 'Bitcoin (BTC) orders settle directly to our verified storefront receiver address. No raw payment-card credentials or bank account details are collected or stored on this site.',
+          heading: 'Checkout & Payment Privacy',
+          body: 'Checkout supports Bitcoin (BTC) and Direct Bank Transfer settlement. Customer banking credentials and payment card details are never collected or stored on this storefront.',
         },
         {
-          heading: 'Your Rights',
-          body: `You may request access, correction, or deletion of your order contact records at any time by writing to ${contactEmail}.`,
+          heading: 'Essential Browser Storage & Contact',
+          body: `Essential local storage maintains your shopping cart and regional shipping country. For privacy or data deletion inquiries, contact ${contactEmail}.`,
         },
       ],
     },
     terms: {
-      title: 'Terms of Sale & Laboratory Guarantee',
+      title: 'Terms of Sale & Research Compliance',
       updated: 'Effective November 2026',
       sections: [
         {
-          heading: 'Analytical Guarantee',
-          body: 'Every product lot sold on sino_pepts is warranted to match the active assay and purity ranges published on its accompanying Certificate of Analysis.',
+          heading: 'Research Use Designation',
+          body: 'All peptide formulations and sterile laboratory diluents are sold strictly for analytical, laboratory, and scientific research purposes only.',
         },
         {
-          heading: '30-Day Unopened Return Window',
-          body: 'Unopened, tamper-sealed vessels may be returned within 30 days of delivery for a full refund or replacement.',
+          heading: 'Order Verification & Returns',
+          body: 'Orders paid via Bitcoin (BTC) or Direct Bank Transfer are held pending payment confirmation. Unopened, tamper-sealed vials may be reviewed for return eligibility within 30 days of delivery.',
         },
       ],
     },

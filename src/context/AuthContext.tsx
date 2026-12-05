@@ -97,6 +97,11 @@ interface AuthContextValue {
     supportPhone: string;
     announcementEnabled: boolean;
     btcReceiverAddress: string;
+    bankName?: string;
+    bankAccountName?: string;
+    bankAccountNumber?: string;
+    bankRoutingCode?: string;
+    bankTransferInstructions?: string;
   }) => Promise<boolean>;
 }
 
@@ -500,6 +505,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       supportPhone: string;
       announcementEnabled: boolean;
       btcReceiverAddress: string;
+      bankName?: string;
+      bankAccountName?: string;
+      bankAccountNumber?: string;
+      bankRoutingCode?: string;
+      bankTransferInstructions?: string;
     }) => {
       if (!user || !user.emailVerified || user.email !== ADMIN_OWNER_EMAIL) {
         setError('Administrator authorization is required to update website settings.');

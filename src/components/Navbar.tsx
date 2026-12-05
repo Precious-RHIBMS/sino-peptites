@@ -9,7 +9,7 @@ interface NavbarProps {
   onSearchSubmit: () => void;
   cartCount: number;
   cartTotal: number;
-  userLabel?: string | null;
+  userLabel: string;
   onOpenAccount: () => void;
   onOpenCart: () => void;
   onOpenAbout: () => void;
@@ -29,7 +29,7 @@ const NAV_ITEMS = [
 
 /**
  * Sticky crisp-white navigation bar with single-line brand wordmark,
- * concise section links, live search input, and cart total button.
+ * concise section links, live search input, account modal trigger, and cart trigger.
  */
 export function Navbar({
   brandName,
@@ -114,8 +114,8 @@ export function Navbar({
           })}
         </nav>
 
-        {/* Right Controls: Search + Cart Total + Mobile Menu Trigger */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        {/* Right Controls: Search + Account + Cart + Mobile Menu Trigger */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           <form onSubmit={handleFormSubmit} role="search" className="hidden md:flex items-center relative">
             <label htmlFor="header-search" className="sr-only">
               Search products
@@ -130,35 +130,30 @@ export function Navbar({
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search products..."
-              className="w-40 xl:w-48 min-h-[40px] pl-9 pr-3 py-1.5 text-sm md:text-xs bg-slate-100 text-[#050B14] placeholder:text-slate-600 rounded-lg border border-slate-300 focus:outline-none focus:bg-white focus:border-[#1E90FF] transition-colors"
+              className="w-40 xl:w-44 min-h-[40px] pl-9 pr-3 py-1.5 text-sm md:text-xs bg-slate-100 text-[#050B14] placeholder:text-slate-600 rounded-lg border border-slate-300 focus:outline-none focus:bg-white focus:border-[#1E90FF] transition-colors"
             />
           </form>
 
           <button
             type="button"
             onClick={onOpenAccount}
-            aria-label={userLabel ? `Open account for ${userLabel}` : 'Sign in or open customer account'}
-            className="inline-flex items-center gap-2 min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-[#050B14] hover:bg-slate-100 transition-colors text-xs font-semibold whitespace-nowrap shrink-0"
+            aria-label={`Open customer account (${userLabel})`}
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-[#050B14] transition-colors text-xs font-semibold whitespace-nowrap shrink-0 max-w-[140px]"
           >
-            <User className="h-4 w-4 text-[#1673D6]" aria-hidden="true" />
-            <span className="hidden sm:inline max-w-[110px] truncate">
-              {userLabel || 'Account'}
-            </span>
+            <User className="h-4 w-4 text-[#1673D6] shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline truncate">{userLabel}</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenCart}
-            aria-label={`Open shopping cart with ${cartCount} ${cartCount === 1 ? 'item' : 'items'}, subtotal $${cartTotal.toFixed(2)}`}
+            aria-label={`Open shopping cart with ${cartCount} item${cartCount === 1 ? '' : 's'}`}
             className="inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-lg bg-[#050B14] text-white hover:bg-[#0E1B30] transition-colors text-xs font-semibold whitespace-nowrap shrink-0"
           >
-            <ShoppingBag className="h-4 w-4 text-[#1E90FF]" aria-hidden="true" />
-            <span className="font-mono tabular-nums">${cartTotal.toFixed(2)}</span>
-            {cartCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-[#1673D6] text-white text-[11px] font-mono tabular-nums leading-none">
-                {cartCount}
-              </span>
-            )}
+            <ShoppingBag className="h-4 w-4 text-[#1E90FF] shrink-0" aria-hidden="true" />
+            <span className="font-mono tabular-nums">
+              {cartCount} · ${cartTotal.toFixed(2)}
+            </span>
           </button>
 
           <button

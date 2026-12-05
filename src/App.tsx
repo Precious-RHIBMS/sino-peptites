@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AboutPage } from './components/AboutPage';
+import { AdminDashboard } from './components/admin/AdminDashboard';
 import { AnnouncementBar } from './components/AnnouncementBar';
 import { AuthModal } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
@@ -16,20 +17,22 @@ import { ProductModal } from './components/ProductModal';
 import { StoryAndCertificates } from './components/StoryAndCertificates';
 import { TelegramSupportButton } from './components/TelegramSupportButton';
 import { TestimonialsSection } from './components/TestimonialsSection';
-import { AdminDashboard } from './components/admin/AdminDashboard';
 import { useAuth } from './context/AuthContext';
-import { resolveBtcReceiverAddress } from './lib/paymentConfig';
+import {
+  resolveBankTransferDetails,
+  resolveBtcReceiverAddress,
+} from './lib/paymentConfig';
 import { CATEGORIES, CERTIFICATES, PRODUCTS, STORE_CONFIG, TESTIMONIALS } from './products.js';
-import { CartItem, PolicyType, Product, ProductVariant } from './types';
+import { CartItem, PolicyType, Product } from './types';
+
+const CART_STORAGE_KEY = 'sinopepts_cart_v1';
+const COUNTRY_STORAGE_KEY = 'sinopepts_country_v1';
 
 function isAdminPath(pathname: string): boolean {
   return pathname === '/admin' || pathname.startsWith('/admin/');
 }
 
-const CART_STORAGE_KEY = 'sinopepts_cart_v1';
-const COUNTRY_STORAGE_KEY = 'sinopepts_country_v1';
-
-function loadStoredCart(): CartItem[] {
+function getInitialCart(): CartItem[] {
   try {
     const raw = window.localStorage.getItem(CART_STORAGE_KEY);
     if (!raw) return [];
@@ -40,7 +43,6 @@ function loadStoredCart(): CartItem[] {
         Boolean(item) &&
         typeof item.productId === 'string' &&
         typeof item.variantId === 'string' &&
-        typeof item.name === 'string' &&
         typeof item.unitPrice === 'number' &&
         typeof item.quantity === 'number' &&
         item.quantity > 0
@@ -50,64 +52,78 @@ function loadStoredCart(): CartItem[] {
   }
 }
 
-function loadStoredCountry(): string {
+function getInitialCountry(): string {
   try {
     const stored = window.localStorage.getItem(COUNTRY_STORAGE_KEY);
-    return stored && stored.trim().length > 0 ? stored : 'United States';
+    if (stored && stored.trim().length >= 2) {
+      return stored.trim();
+    }
   } catch {
-    return 'United States';
+    // Ignore storage errors
   }
+  return 'United States';
 }
 
 /**
- * sino_pepts Storefront Application
- * Runs fully client-side from local products.js catalog with safe localStorage UI persistence.
+ * sino_pepts Single-Page Storefront Application
+ * Coordinates product discovery, variant modal, persistent cart drawer,
+ * protected /admin console, Bitcoin (BTC) checkout, and authenticated Gemini assistant.
  */
 export default function App() {
-  const { user, profile, preferences, websiteSettings, authReady, isAdmin } = useAuth();
-  const [pathname, setPathname] = useState<string>(() =>
-    typeof window !== 'undefined' ? window.location.pathname : '/'
-  );
+  const { user, profile, preferences, websiteSettings } = useAuth();
+
+  const [cartItems, setCartItems] = useState<CartItem[]>(getInitialCart);
+  const [selectedCountry, setSelectedCountry] = useState<string>(getInitialCountry);
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
-
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [cartItems, setCartItems] = useState<CartItem[]>(loadStoredCart);
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
-  const [isAccountOpen, setIsAccountOpen] = useState<boolean>(false);
-  const [currentView, setCurrentView] = useState<'store' | 'about' | 'checkout'>('store');
+  const [isAuthOpen, setIsAuthOpen] = useState<boolean>(false);
+  const [currentView, setCurrentView] = useState<'store' | 'about' | 'checkout' | 'admin'>(() =>
+    typeof window !== 'undefined' && isAdminPath(window.location.pathname) ? 'admin' : 'store'
+  );
   const [activePolicy, setActivePolicy] = useState<PolicyType>(null);
-  const [selectedCountry, setSelectedCountry] = useState<string>(loadStoredCountry);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>('');
-  const promptedAdminLoginRef = useRef<boolean>(false);
-
-  const isAdminRoute = isAdminPath(pathname);
-
-  const navigateToPath = (nextPath: string) => {
-    if (typeof window !== 'undefined' && window.location.pathname !== nextPath) {
-      window.history.pushState(null, '', nextPath);
-    }
-    setPathname(nextPath);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
 
   const effectiveBrandName = websiteSettings?.brandName || STORE_CONFIG.brandName;
   const effectiveTagline = websiteSettings?.tagline || STORE_CONFIG.tagline;
-  const effectiveShippingFee = STORE_CONFIG.shippingFee;
-  const effectiveFreeThreshold = STORE_CONFIG.freeShippingThreshold;
   const effectiveContact = useMemo(
     () => ({
       ...STORE_CONFIG.contact,
       email: websiteSettings?.supportEmail || STORE_CONFIG.contact.email,
       phone: websiteSettings?.supportPhone || STORE_CONFIG.contact.phone,
     }),
-    [websiteSettings]
+    [websiteSettings?.supportEmail, websiteSettings?.supportPhone]
   );
   const effectiveBtcReceiverAddress = resolveBtcReceiverAddress(
     websiteSettings?.btcReceiverAddress
   );
+  const effectiveBankTransferDetails = useMemo(
+    () => resolveBankTransferDetails(websiteSettings),
+    [websiteSettings]
+  );
+  const showAnnouncementBar = websiteSettings?.announcementEnabled ?? true;
 
+  // Persist cart items to localStorage
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  }, [cartItems]);
+
+  // Persist selected country to localStorage
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(COUNTRY_STORAGE_KEY, selectedCountry);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [selectedCountry]);
+
+  // Sync preferred country from signed-in account preferences/profile
   useEffect(() => {
     const syncedCountry = preferences?.preferredCountry || profile?.preferredCountry;
     if (syncedCountry && syncedCountry.trim().length >= 2) {
@@ -115,80 +131,44 @@ export default function App() {
     }
   }, [preferences?.preferredCountry, profile?.preferredCountry]);
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
-    } catch {
-      // Ignore storage errors when localStorage is unavailable
-    }
-  }, [cartItems]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(COUNTRY_STORAGE_KEY, selectedCountry);
-    } catch {
-      // Ignore storage errors when localStorage is unavailable
-    }
-  }, [selectedCountry]);
-
+  // Keep browser history in sync with /admin route
   useEffect(() => {
     const handlePopState = () => {
-      setPathname(window.location.pathname);
+      if (isAdminPath(window.location.pathname)) {
+        setCurrentView('admin');
+      } else {
+        setCurrentView((prev) => (prev === 'admin' ? 'store' : prev));
+      }
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Automatically prompt login when an unauthenticated visitor hits /admin
+  // Update browser document title
   useEffect(() => {
-    if (!isAdminRoute) {
-      promptedAdminLoginRef.current = false;
-      return;
-    }
-    if (!authReady) return;
-
-    if (!user) {
-      if (!promptedAdminLoginRef.current) {
-        promptedAdminLoginRef.current = true;
-        setIsAccountOpen(true);
-      }
-    } else {
-      promptedAdminLoginRef.current = false;
-      if (isAdmin && isAccountOpen) {
-        setIsAccountOpen(false);
-      }
-    }
-  }, [isAdminRoute, authReady, user, isAdmin, isAccountOpen]);
-
-  useEffect(() => {
-    if (isAdminRoute) {
-      document.title = `Admin Dashboard — ${effectiveBrandName}`;
-    } else if (currentView === 'about') {
-      document.title = `About — ${effectiveBrandName}`;
+    if (currentView === 'admin') {
+      document.title = `Admin — ${effectiveBrandName}`;
     } else if (currentView === 'checkout') {
       document.title = `Checkout — ${effectiveBrandName}`;
+    } else if (currentView === 'about') {
+      document.title = `About — ${effectiveBrandName}`;
     } else {
       document.title = `${effectiveBrandName} — ${effectiveTagline}`;
     }
-  }, [isAdminRoute, currentView, effectiveBrandName, effectiveTagline]);
+  }, [currentView, effectiveBrandName, effectiveTagline]);
 
-  // Derived cart totals recalculated on every state update
+  // Cart totals
   const cartCount = useMemo(
     () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
     [cartItems]
   );
-
   const subtotal = useMemo(
     () => cartItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
     [cartItems]
   );
-
-  const shippingFee = useMemo(() => {
-    if (cartItems.length === 0) return 0;
-    return subtotal >= effectiveFreeThreshold ? 0 : effectiveShippingFee;
-  }, [cartItems.length, subtotal, effectiveFreeThreshold, effectiveShippingFee]);
-
-  const grandTotal = useMemo(() => subtotal + shippingFee, [subtotal, shippingFee]);
+  const shippingFee =
+    subtotal === 0 || subtotal >= STORE_CONFIG.freeShippingThreshold ? 0 : STORE_CONFIG.shippingFee;
+  const total = subtotal + shippingFee;
 
   // Filtered and sorted products
   const filteredProducts = useMemo(() => {
@@ -241,9 +221,18 @@ export default function App() {
     return [...sameCategory, ...others].slice(0, 4);
   }, [selectedProduct]);
 
-  // Smooth section navigation (exits about/checkout views if active)
+  const navigateToPath = (nextPath: string) => {
+    if (typeof window !== 'undefined' && window.location.pathname !== nextPath) {
+      window.history.pushState(null, '', nextPath);
+    }
+  };
+
+  // Smooth section navigation (exits about/checkout/admin view if active)
   const handleNavigateSection = (sectionId: string) => {
     if (currentView !== 'store') {
+      if (currentView === 'admin') {
+        navigateToPath('/');
+      }
       setCurrentView('store');
       setTimeout(() => {
         const el = document.getElementById(sectionId);
@@ -256,7 +245,22 @@ export default function App() {
   };
 
   const handleOpenAbout = () => {
+    if (currentView === 'admin') {
+      navigateToPath('/');
+    }
     setCurrentView('about');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenAdminDashboard = () => {
+    navigateToPath('/admin');
+    setCurrentView('admin');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleExitAdmin = () => {
+    navigateToPath('/');
+    setCurrentView('store');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -275,13 +279,17 @@ export default function App() {
     setSortBy('featured');
   };
 
-  const handleAddToCart = (product: Product, variant: ProductVariant, quantity: number) => {
+  const handleAddToCart = (product: Product, variantId: string, quantity: number) => {
+    const variant =
+      product.variants.find((v) => v.id === variantId) ?? product.variants[0];
+    if (!variant) return;
+
     setCartItems((prev) => {
       const existing = prev.find((item) => item.variantId === variant.id);
       if (existing) {
         return prev.map((item) =>
           item.variantId === variant.id
-            ? { ...item, quantity: Math.min(variant.stock, item.quantity + quantity) }
+            ? { ...item, quantity: item.quantity + quantity }
             : item
         );
       }
@@ -302,10 +310,11 @@ export default function App() {
         },
       ];
     });
-    setLiveAnnouncement(`Added ${quantity} ${product.name} (${variant.label}) to your cart.`);
+
+    setLiveAnnouncement(`Added ${quantity} × ${product.name} (${variant.label}) to cart.`);
   };
 
-  const handleUpdateCartQuantity = (variantId: string, delta: number) => {
+  const handleUpdateQuantity = (variantId: string, delta: number) => {
     setCartItems((prev) =>
       prev
         .map((item) =>
@@ -315,12 +324,16 @@ export default function App() {
         )
         .filter((item) => item.quantity > 0)
     );
-    setLiveAnnouncement('Cart quantity updated.');
   };
 
-  const handleRemoveCartItem = (variantId: string) => {
-    setCartItems((prev) => prev.filter((item) => item.variantId !== variantId));
-    setLiveAnnouncement('Item removed from cart.');
+  const handleRemoveItem = (variantId: string) => {
+    setCartItems((prev) => {
+      const target = prev.find((item) => item.variantId === variantId);
+      if (target) {
+        setLiveAnnouncement(`Removed ${target.name} from cart.`);
+      }
+      return prev.filter((item) => item.variantId !== variantId);
+    });
   };
 
   const handleProceedToCheckout = () => {
@@ -331,22 +344,27 @@ export default function App() {
 
   const handleOrderComplete = () => {
     setCartItems([]);
+    setLiveAnnouncement('Order recorded. Your cart has been cleared.');
   };
 
-  if (isAdminRoute) {
+  const userLabel = user
+    ? profile?.displayName || user.displayName || user.email?.split('@')[0] || 'Account'
+    : 'Account';
+
+  if (currentView === 'admin') {
     return (
       <>
         <AdminDashboard
           brandName={effectiveBrandName}
-          onExitAdmin={() => navigateToPath('/')}
-          onOpenLogin={() => setIsAccountOpen(true)}
+          onExitAdmin={handleExitAdmin}
+          onOpenLogin={() => setIsAuthOpen(true)}
         />
         <AuthModal
-          isOpen={isAccountOpen}
+          isOpen={isAuthOpen}
           selectedCountry={selectedCountry}
           onCountryChange={setSelectedCountry}
-          onClose={() => setIsAccountOpen(false)}
-          onOpenAdminDashboard={() => navigateToPath('/admin')}
+          onClose={() => setIsAuthOpen(false)}
+          onOpenAdminDashboard={handleOpenAdminDashboard}
         />
       </>
     );
@@ -354,6 +372,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#050B14] text-slate-200">
+      <div className="sr-only" role="status" aria-live="polite">
+        {liveAnnouncement}
+      </div>
+
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-lg focus:bg-[#1673D6] focus:text-white focus:text-xs focus:font-semibold focus:shadow-xl"
@@ -361,15 +383,11 @@ export default function App() {
         Skip to main content
       </a>
 
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {liveAnnouncement}
-      </div>
-
       {/* 1. Top Announcement Bar */}
-      {(websiteSettings?.announcementEnabled ?? true) && (
+      {showAnnouncementBar && (
         <AnnouncementBar
-          shippingFee={effectiveShippingFee}
-          freeThreshold={effectiveFreeThreshold}
+          shippingFee={STORE_CONFIG.shippingFee}
+          freeThreshold={STORE_CONFIG.freeShippingThreshold}
           onOpenPolicy={setActivePolicy}
         />
       )}
@@ -383,8 +401,8 @@ export default function App() {
         onSearchSubmit={handleSearchSubmit}
         cartCount={cartCount}
         cartTotal={subtotal}
-        userLabel={user ? profile?.displayName || user.displayName || 'Account' : null}
-        onOpenAccount={() => setIsAccountOpen(true)}
+        userLabel={userLabel}
+        onOpenAccount={() => setIsAuthOpen(true)}
         onOpenCart={() => setIsCartOpen(true)}
         onOpenAbout={handleOpenAbout}
         onNavigateSection={handleNavigateSection}
@@ -397,9 +415,10 @@ export default function App() {
             items={cartItems}
             subtotal={subtotal}
             shippingFee={shippingFee}
-            total={grandTotal}
+            total={total}
             selectedCountry={selectedCountry}
             btcReceiverAddress={effectiveBtcReceiverAddress}
+            bankTransferDetails={effectiveBankTransferDetails}
             onCountryChange={setSelectedCountry}
             onBackToStore={() => {
               setCurrentView('store');
@@ -428,14 +447,14 @@ export default function App() {
               onViewCertificates={() => handleNavigateSection('certificates')}
             />
 
-            {/* 4. Shop by Category Grid */}
+            {/* 4. Browse by Category Grid */}
             <CategoryGrid
               categories={CATEGORIES}
               activeCategory={activeCategory}
               onSelectCategory={handleSelectCategory}
             />
 
-            {/* 5. 5-Column Desktop / 2-Column Mobile Product Grid */}
+            {/* 5. 5-Column Desktop / 2-Column Mobile Product Catalog Grid */}
             <ProductGrid
               products={filteredProducts}
               categories={CATEGORIES}
@@ -458,63 +477,64 @@ export default function App() {
         )}
       </main>
 
-      {/* 7. Footer (Payment Options + Contact + Policies + Socials) */}
+      {/* 8. Footer (Payment Options + Contact + Policies + Socials) */}
       <Footer
         brandName={effectiveBrandName}
         contact={effectiveContact}
+        bankTransferEnabled={Boolean(effectiveBankTransferDetails)}
         onOpenPolicy={setActivePolicy}
         onOpenAbout={handleOpenAbout}
         onNavigateSection={handleNavigateSection}
       />
 
-      {/* 8. Product Detail Modal */}
+      {/* 9. Product Variant Detail Modal */}
       <ProductModal
         product={selectedProduct}
         relatedProducts={relatedProducts}
         onClose={() => setSelectedProduct(null)}
-        onSelectRelatedProduct={setSelectedProduct}
         onAddToCart={handleAddToCart}
+        onSelectRelatedProduct={setSelectedProduct}
       />
 
-      {/* 9. Slide-out Cart Drawer */}
+      {/* 10. Slide-out Shopping Cart Drawer */}
       <CartDrawer
         isOpen={isCartOpen}
         items={cartItems}
         subtotal={subtotal}
         shippingFee={shippingFee}
-        freeThreshold={effectiveFreeThreshold}
-        total={grandTotal}
+        freeThreshold={STORE_CONFIG.freeShippingThreshold}
+        total={total}
         onClose={() => setIsCartOpen(false)}
-        onUpdateQuantity={handleUpdateCartQuantity}
-        onRemoveItem={handleRemoveCartItem}
+        onUpdateQuantity={handleUpdateQuantity}
+        onRemoveItem={handleRemoveItem}
         onProceedToCheckout={handleProceedToCheckout}
       />
 
-      {/* 10. Policy Modal */}
+      {/* 11. Customer Account & Support Modal */}
+      <AuthModal
+        isOpen={isAuthOpen}
+        selectedCountry={selectedCountry}
+        onCountryChange={setSelectedCountry}
+        onClose={() => setIsAuthOpen(false)}
+        onOpenAdminDashboard={handleOpenAdminDashboard}
+      />
+
+      {/* 12. Policy Modal */}
       <PolicyModal
         policy={activePolicy}
-        shippingFee={effectiveShippingFee}
-        freeThreshold={effectiveFreeThreshold}
+        shippingFee={STORE_CONFIG.shippingFee}
+        freeThreshold={STORE_CONFIG.freeShippingThreshold}
         contactEmail={effectiveContact.email}
         onClose={() => setActivePolicy(null)}
       />
 
-      {/* 11. Customer Account, Auth, Preferences & Support Modal */}
-      <AuthModal
-        isOpen={isAccountOpen}
-        selectedCountry={selectedCountry}
-        onCountryChange={setSelectedCountry}
-        onClose={() => setIsAccountOpen(false)}
-        onOpenAdminDashboard={() => navigateToPath('/admin')}
-      />
-
-      {/* 12. Dismissible Cookie Banner */}
+      {/* 13. Dismissible Cookie Banner */}
       <CookieBanner onOpenPrivacy={setActivePolicy} />
 
-      {/* 13. Floating Telegram Customer Support */}
+      {/* 14. Floating Telegram Customer Support */}
       <TelegramSupportButton />
 
-      {/* 14. Multi-Turn Gemini Research & Storefront Assistant */}
+      {/* 15. Multi-Turn Gemini Research & Storefront Assistant */}
       <GeminiChatWidget />
     </div>
   );

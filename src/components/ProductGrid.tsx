@@ -167,7 +167,7 @@ export function ProductGrid({
                   <span className="text-white font-mono tabular-nums font-medium">
                     {products.length}
                   </span>{' '}
-                  {products.length === 1 ? 'formulation' : 'formulations'} ready for batch dispatch.
+                  available {products.length === 1 ? 'formulation' : 'formulations'} ready for batch dispatch.
                 </>
               )}
             </p>

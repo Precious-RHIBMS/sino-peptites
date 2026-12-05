@@ -44,7 +44,7 @@ export function CookieBanner({ onOpenPrivacy }: CookieBannerProps) {
         <Cookie className="h-4 w-4 text-[#1E90FF] shrink-0 mt-1" aria-hidden="true" />
         <div className="flex-1 min-w-0">
           <p className="text-xs text-slate-200 leading-relaxed">
-            We use essential browser storage to maintain your cart and preferences. Read our{' '}
+            We use essential cookies to maintain your cart and preferences. Read our{' '}
             <button
               type="button"
               onClick={() => onOpenPrivacy('privacy')}

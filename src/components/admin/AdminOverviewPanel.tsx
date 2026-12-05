@@ -14,7 +14,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { configuredStorageBucket } from '../../lib/firebase';
-import { resolveBtcReceiverAddress } from '../../lib/paymentConfig';
+import {
+  resolveBankTransferDetails,
+  resolveBtcReceiverAddress,
+} from '../../lib/paymentConfig';
 import { StorageAvailabilityStatus, checkStorageBucketAvailable } from '../../lib/storage';
 import { PRODUCTS, STORE_CONFIG } from '../../products.js';
 import { getAdminOverviewStats } from '../../services/firestoreService';
@@ -93,6 +96,7 @@ export function AdminOverviewPanel({ onOpenSettings }: AdminOverviewPanelProps) 
   const effectiveEmail = websiteSettings?.supportEmail || STORE_CONFIG.contact.email;
   const announcementActive = websiteSettings?.announcementEnabled ?? true;
   const effectiveBtcAddress = resolveBtcReceiverAddress(websiteSettings?.btcReceiverAddress);
+  const effectiveBankDetails = resolveBankTransferDetails(websiteSettings);
 
   const metricCards = [
     {
@@ -344,6 +348,18 @@ export function AdminOverviewPanel({ onOpenSettings }: AdminOverviewPanelProps) 
               <div className="bg-[#050B14] border border-white/10 rounded-xl px-3.5 py-2.5 sm:col-span-2">
                 <dt className="text-slate-400">Bitcoin Payment Address (Admin-Only Edit)</dt>
                 <dd className="mt-0.5 font-mono text-emerald-300 break-all">{effectiveBtcAddress}</dd>
+              </div>
+              <div className="bg-[#050B14] border border-white/10 rounded-xl px-3.5 py-2.5 sm:col-span-2">
+                <dt className="text-slate-400">Bank Transfer Details (Admin-Only Edit)</dt>
+                <dd
+                  className={`mt-0.5 font-mono break-words ${
+                    effectiveBankDetails ? 'text-emerald-300' : 'text-amber-300'
+                  }`}
+                >
+                  {effectiveBankDetails
+                    ? `${effectiveBankDetails.bankName} · ${effectiveBankDetails.accountName} (${effectiveBankDetails.accountNumber})`
+                    : 'Not configured — add details in Website Settings'}
+                </dd>
               </div>
             </dl>
           </div>

@@ -6,17 +6,15 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  CreditCard,
   Lock,
-  ShieldAlert,
 } from 'lucide-react';
-import { resolveBtcReceiverAddress } from '../lib/paymentConfig';
+import { BankTransferDetails, resolveBtcReceiverAddress } from '../lib/paymentConfig';
 import { useProductImageUrls } from '../lib/storage';
 import { CartItem } from '../types';
 import { BitcoinIcon } from './BitcoinIcon';
 import { SafeImage } from './SafeImage';
 
-export type PaymentMethod = 'card' | 'bank-transfer' | 'bitcoin';
+export type PaymentMethod = 'bitcoin' | 'bank-transfer';
 
 interface CheckoutViewProps {
   items: CartItem[];
@@ -25,28 +23,32 @@ interface CheckoutViewProps {
   total: number;
   selectedCountry: string;
   btcReceiverAddress?: string;
+  bankTransferDetails?: BankTransferDetails | null;
   onCountryChange: (country: string) => void;
   onBackToStore: () => void;
   onOrderComplete?: () => void;
 }
 
-interface SubmittedBtcOrder {
+interface SubmittedOrder {
   orderRef: string;
+  paymentMethod: PaymentMethod;
   recipientName: string;
   recipientEmail: string;
   destination: string;
   totalAmount: number;
-  btcReceiverAddress: string;
-  txId: string;
+  btcReceiverAddress?: string;
+  txId?: string;
+  bankDetails?: BankTransferDetails;
+  bankReference?: string;
   itemCount: number;
 }
 
 const TXID_SAFE_REGEX = /^[a-zA-Z0-9_-]{0,128}$/;
+const BANK_REF_SAFE_REGEX = /^[a-zA-Z0-9 _.-]{0,128}$/;
 
 /**
- * Checkout view with shipping destination details, enabled Bitcoin (BTC) settlement
- * directed to the admin-configured receiver address, and disabled placeholders for
- * Card and Bank Transfer (no raw card collection or unverified bank details).
+ * Checkout view with shipping destination details, enabled Bitcoin (BTC) settlement,
+ * and Direct Bank Transfer instructions managed exclusively by the store administrator.
  */
 export function CheckoutView({
   items,
@@ -55,6 +57,7 @@ export function CheckoutView({
   total,
   selectedCountry,
   btcReceiverAddress,
+  bankTransferDetails,
   onCountryChange,
   onBackToStore,
   onOrderComplete,
@@ -71,11 +74,13 @@ export function CheckoutView({
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('bitcoin');
   const [btcTxId, setBtcTxId] = useState('');
-  const [copiedAddress, setCopiedAddress] = useState(false);
+  const [bankTransferRef, setBankTransferRef] = useState('');
+  const [copiedField, setCopiedField] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState('');
-  const [submittedOrder, setSubmittedOrder] = useState<SubmittedBtcOrder | null>(null);
+  const [submittedOrder, setSubmittedOrder] = useState<SubmittedOrder | null>(null);
 
   const effectiveBtcAddress = resolveBtcReceiverAddress(btcReceiverAddress);
+  const hasBankTransfer = Boolean(bankTransferDetails);
 
   const itemImagePaths = useMemo(
     () => items.map((item) => item.image).filter(Boolean),
@@ -83,15 +88,15 @@ export function CheckoutView({
   );
   const { urls: storageImageUrls } = useProductImageUrls(itemImagePaths);
 
-  const handleCopyAddress = async (addressToCopy: string) => {
+  const handleCopyValue = async (fieldKey: string, valueToCopy: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(addressToCopy);
-      setCopiedAddress(true);
-      window.setTimeout(() => setCopiedAddress(false), 2500);
+      await navigator.clipboard.writeText(valueToCopy);
+      setCopiedField(fieldKey);
+      window.setTimeout(() => {
+        setCopiedField((prev) => (prev === fieldKey ? null : prev));
+      }, 2500);
     } catch {
-      setStatusMessage(
-        `Please copy the Bitcoin receiver address manually: ${addressToCopy}`
-      );
+      setStatusMessage(`Please copy the ${label} manually: ${valueToCopy}`);
     }
   };
 
@@ -99,9 +104,9 @@ export function CheckoutView({
     e.preventDefault();
     setStatusMessage('');
 
-    if (paymentMethod !== 'bitcoin') {
+    if (paymentMethod === 'bank-transfer' && !bankTransferDetails) {
       setStatusMessage(
-        'Card and bank transfer processing are not currently available. Select Bitcoin (BTC) to submit your order.'
+        'Bank transfer instructions are not yet configured. Please select Bitcoin (BTC) to submit your order.'
       );
       return;
     }
@@ -113,6 +118,7 @@ export function CheckoutView({
     const cleanCity = city.trim();
     const cleanPostal = postalCode.trim();
     const cleanTxId = btcTxId.trim();
+    const cleanBankRef = bankTransferRef.trim();
 
     if (
       !cleanName ||
@@ -129,9 +135,20 @@ export function CheckoutView({
       return;
     }
 
-    if (cleanTxId && !TXID_SAFE_REGEX.test(cleanTxId)) {
+    if (paymentMethod === 'bitcoin' && cleanTxId && !TXID_SAFE_REGEX.test(cleanTxId)) {
       setStatusMessage(
         'Bitcoin Transaction ID (TXID) may contain only letters and numbers (up to 128 characters).'
+      );
+      return;
+    }
+
+    if (
+      paymentMethod === 'bank-transfer' &&
+      cleanBankRef &&
+      !BANK_REF_SAFE_REGEX.test(cleanBankRef)
+    ) {
+      setStatusMessage(
+        'Bank Transfer Reference may contain only letters, numbers, spaces, hyphens, underscores, or periods (up to 128 characters).'
       );
       return;
     }
@@ -139,16 +156,31 @@ export function CheckoutView({
     const orderRef = `SP-${Date.now().toString(36).toUpperCase()}`;
     const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
-    setSubmittedOrder({
-      orderRef,
-      recipientName: cleanName,
-      recipientEmail: cleanEmail,
-      destination: `${cleanStreet}, ${cleanCity}, ${cleanPostal}, ${country}`,
-      totalAmount: total,
-      btcReceiverAddress: effectiveBtcAddress,
-      txId: cleanTxId,
-      itemCount,
-    });
+    if (paymentMethod === 'bank-transfer' && bankTransferDetails) {
+      setSubmittedOrder({
+        orderRef,
+        paymentMethod: 'bank-transfer',
+        recipientName: cleanName,
+        recipientEmail: cleanEmail,
+        destination: `${cleanStreet}, ${cleanCity}, ${cleanPostal}, ${country}`,
+        totalAmount: total,
+        bankDetails: bankTransferDetails,
+        bankReference: cleanBankRef,
+        itemCount,
+      });
+    } else {
+      setSubmittedOrder({
+        orderRef,
+        paymentMethod: 'bitcoin',
+        recipientName: cleanName,
+        recipientEmail: cleanEmail,
+        destination: `${cleanStreet}, ${cleanCity}, ${cleanPostal}, ${country}`,
+        totalAmount: total,
+        btcReceiverAddress: effectiveBtcAddress,
+        txId: cleanTxId,
+        itemCount,
+      });
+    }
 
     onOrderComplete?.();
   };
@@ -170,7 +202,7 @@ export function CheckoutView({
             Checkout Summary
           </p>
           <h1 className="mt-1 font-serif text-3xl sm:text-4xl font-bold text-white">
-            Shipping &amp; Bitcoin Checkout
+            Shipping &amp; Payment Checkout
           </h1>
         </div>
 
@@ -182,12 +214,14 @@ export function CheckoutView({
           <BitcoinIcon className="h-5 w-5 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <p className="font-semibold text-white">
-              Bitcoin (BTC) Checkout Is Enabled
+              {hasBankTransfer
+                ? 'Bitcoin (BTC) & Direct Bank Transfer Checkout Enabled'
+                : 'Bitcoin (BTC) Checkout Is Enabled'}
             </p>
             <p className="text-slate-300 leading-relaxed">
-              Send your Bitcoin payment directly to the storefront receiver address below. Card and
-              bank transfer processing remain disabled—no raw payment-card details or bank
-              credentials are collected here.
+              {hasBankTransfer
+                ? 'Complete your order using Bitcoin (BTC) or Direct Bank Transfer using the verified payment instructions below. No banking credentials are collected from customers on this page.'
+                : 'Send your Bitcoin payment directly to the storefront receiver address below. Direct Bank Transfer instructions will appear here once published by the store administrator.'}
             </p>
           </div>
         </div>
@@ -200,59 +234,155 @@ export function CheckoutView({
               </div>
               <div>
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-mono uppercase tracking-wider text-emerald-300">
-                  Pending BTC Payment Verification
+                  {submittedOrder.paymentMethod === 'bank-transfer'
+                    ? 'Pending Bank Transfer Verification'
+                    : 'Pending BTC Payment Verification'}
                 </span>
                 <h2 className="mt-2 font-serif text-2xl font-bold text-white">
                   Order Recorded · {submittedOrder.orderRef}
                 </h2>
                 <p className="mt-1 text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  Please complete your Bitcoin transfer to the receiver address below if you have
-                  not already sent it. Our fulfillment desk verifies on-chain confirmations before
-                  dispatch.
+                  {submittedOrder.paymentMethod === 'bank-transfer'
+                    ? 'Please initiate your bank transfer using the beneficiary details below and include your order reference in the transfer memo. Our fulfillment desk verifies settlement before dispatch.'
+                    : 'Please complete your Bitcoin transfer to the receiver address below if you have not already sent it. Our fulfillment desk verifies on-chain confirmations before dispatch.'}
                 </p>
               </div>
             </div>
 
             <div className="bg-[#050B14] border border-white/10 rounded-xl p-4 space-y-3 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400">Amount Due (USD Equivalent)</span>
+                <span className="text-slate-400">
+                  {submittedOrder.paymentMethod === 'bank-transfer'
+                    ? 'Total Amount Due'
+                    : 'Amount Due (USD Equivalent)'}
+                </span>
                 <span className="font-mono text-base font-bold text-[#1E90FF] tabular-nums">
                   ${submittedOrder.totalAmount.toFixed(2)}
                 </span>
               </div>
 
-              <div className="pt-2 border-t border-white/10 space-y-1.5">
-                <span className="block text-slate-400">Official BTC Receiver Address</span>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#0A1220] border border-white/15 rounded-lg p-3">
-                  <code className="font-mono text-xs sm:text-sm text-emerald-300 break-all select-all">
-                    {submittedOrder.btcReceiverAddress}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyAddress(submittedOrder.btcReceiverAddress)}
-                    className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1673D6] hover:bg-[#1E90FF] text-white text-xs font-semibold shrink-0 transition-colors"
-                  >
-                    {copiedAddress ? (
-                      <>
-                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                        Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                        Copy Address
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
+              {submittedOrder.paymentMethod === 'bitcoin' && submittedOrder.btcReceiverAddress && (
+                <>
+                  <div className="pt-2 border-t border-white/10 space-y-1.5">
+                    <span className="block text-slate-400">Official BTC Receiver Address</span>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#0A1220] border border-white/15 rounded-lg p-3">
+                      <code className="font-mono text-xs sm:text-sm text-emerald-300 break-all select-all">
+                        {submittedOrder.btcReceiverAddress}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyValue(
+                            'submitted-btc',
+                            submittedOrder.btcReceiverAddress || '',
+                            'Bitcoin receiver address'
+                          )
+                        }
+                        className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1673D6] hover:bg-[#1E90FF] text-white text-xs font-semibold shrink-0 transition-colors"
+                      >
+                        {copiedField === 'submitted-btc' ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                            Copy Address
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
 
-              {submittedOrder.txId && (
-                <div className="pt-2 border-t border-white/10">
-                  <span className="block text-slate-400">Submitted TXID</span>
-                  <span className="mt-0.5 block font-mono text-slate-200 break-all">
-                    {submittedOrder.txId}
-                  </span>
+                  {submittedOrder.txId && (
+                    <div className="pt-2 border-t border-white/10">
+                      <span className="block text-slate-400">Submitted TXID</span>
+                      <span className="mt-0.5 block font-mono text-slate-200 break-all">
+                        {submittedOrder.txId}
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {submittedOrder.paymentMethod === 'bank-transfer' && submittedOrder.bankDetails && (
+                <div className="pt-2 border-t border-white/10 space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="bg-[#0A1220] border border-white/10 rounded-lg p-2.5">
+                      <span className="block text-[11px] text-slate-400">Bank Name</span>
+                      <span className="mt-0.5 block font-semibold text-white">
+                        {submittedOrder.bankDetails.bankName}
+                      </span>
+                    </div>
+                    <div className="bg-[#0A1220] border border-white/10 rounded-lg p-2.5">
+                      <span className="block text-[11px] text-slate-400">Account Holder</span>
+                      <span className="mt-0.5 block font-semibold text-white">
+                        {submittedOrder.bankDetails.accountName}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="block text-slate-400">Account Number / IBAN</span>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#0A1220] border border-white/15 rounded-lg p-3">
+                      <code className="font-mono text-xs sm:text-sm text-emerald-300 break-all select-all">
+                        {submittedOrder.bankDetails.accountNumber}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyValue(
+                            'submitted-acct',
+                            submittedOrder.bankDetails?.accountNumber || '',
+                            'account number'
+                          )
+                        }
+                        className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1673D6] hover:bg-[#1E90FF] text-white text-xs font-semibold shrink-0 transition-colors"
+                      >
+                        {copiedField === 'submitted-acct' ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                            Copy Account
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {submittedOrder.bankDetails.routingCode && (
+                    <div className="bg-[#0A1220] border border-white/10 rounded-lg p-2.5">
+                      <span className="block text-[11px] text-slate-400">
+                        Routing / SWIFT / BIC
+                      </span>
+                      <span className="mt-0.5 block font-mono text-slate-100 break-all">
+                        {submittedOrder.bankDetails.routingCode}
+                      </span>
+                    </div>
+                  )}
+
+                  {submittedOrder.bankDetails.instructions && (
+                    <div className="bg-[#0A1220] border border-white/10 rounded-lg p-2.5">
+                      <span className="block text-[11px] text-slate-400">Transfer Instructions</span>
+                      <p className="mt-0.5 text-slate-200 leading-relaxed whitespace-pre-line">
+                        {submittedOrder.bankDetails.instructions}
+                      </p>
+                    </div>
+                  )}
+
+                  {submittedOrder.bankReference && (
+                    <div>
+                      <span className="block text-slate-400">Submitted Transfer Reference</span>
+                      <span className="mt-0.5 block font-mono text-slate-200 break-all">
+                        {submittedOrder.bankReference}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -282,7 +412,7 @@ export function CheckoutView({
           <div className="bg-[#0A1220] border border-white/10 rounded-2xl p-10 text-center">
             <h2 className="font-serif text-xl font-bold text-white">No items in your cart</h2>
             <p className="mt-2 text-sm text-slate-400">
-              Add formulations from the catalog before proceeding to Bitcoin checkout.
+              Add formulations from the catalog before proceeding to checkout.
             </p>
             <button
               type="button"
@@ -441,7 +571,7 @@ export function CheckoutView({
               <div className="bg-[#0A1220] border border-white/10 rounded-2xl p-6 space-y-5">
                 <h2 className="font-serif text-xl font-bold text-white">2. Payment Methods</h2>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="group" aria-label="Payment method selector">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="group" aria-label="Payment method selector">
                   <button
                     type="button"
                     aria-pressed={paymentMethod === 'bitcoin'}
@@ -466,28 +596,6 @@ export function CheckoutView({
 
                   <button
                     type="button"
-                    aria-pressed={paymentMethod === 'card'}
-                    onClick={() => {
-                      setPaymentMethod('card');
-                      setStatusMessage('');
-                    }}
-                    className={`min-h-[56px] p-3.5 rounded-xl border text-left transition-all flex items-center gap-3 ${
-                      paymentMethod === 'card'
-                        ? 'bg-[#1E90FF]/15 border-[#1E90FF] text-white'
-                        : 'bg-[#050B14] border-white/10 text-slate-200 hover:border-white/30'
-                    }`}
-                  >
-                    <CreditCard className="h-5 w-5 text-[#1E90FF] shrink-0" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <span className="block text-xs font-semibold">Card</span>
-                      <span className="block text-[11px] text-amber-300 font-medium">
-                        Unavailable
-                      </span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
                     aria-pressed={paymentMethod === 'bank-transfer'}
                     onClick={() => {
                       setPaymentMethod('bank-transfer');
@@ -502,14 +610,18 @@ export function CheckoutView({
                     <Building2 className="h-5 w-5 text-[#1E90FF] shrink-0" aria-hidden="true" />
                     <div className="min-w-0">
                       <span className="block text-xs font-semibold">Bank Transfer</span>
-                      <span className="block text-[11px] text-amber-300 font-medium">
-                        Unavailable
+                      <span
+                        className={`block text-[11px] font-medium ${
+                          hasBankTransfer ? 'text-emerald-400' : 'text-amber-300'
+                        }`}
+                      >
+                        {hasBankTransfer ? 'Enabled' : 'Pending Setup'}
                       </span>
                     </div>
                   </button>
                 </div>
 
-                {/* Method-Specific Details (no raw card fields, no unverified bank instructions) */}
+                {/* Method-Specific Details */}
                 {paymentMethod === 'bitcoin' && (
                   <div className="bg-[#050B14] border border-emerald-500/30 rounded-xl p-4 sm:p-5 space-y-4 text-xs">
                     <div className="flex items-center justify-between gap-3">
@@ -546,10 +658,16 @@ export function CheckoutView({
                         </code>
                         <button
                           type="button"
-                          onClick={() => void handleCopyAddress(effectiveBtcAddress)}
+                          onClick={() =>
+                            void handleCopyValue(
+                              'btc-address',
+                              effectiveBtcAddress,
+                              'Bitcoin receiver address'
+                            )
+                          }
                           className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1673D6] hover:bg-[#1E90FF] text-white text-xs font-semibold shrink-0 transition-colors"
                         >
-                          {copiedAddress ? (
+                          {copiedField === 'btc-address' ? (
                             <>
                               <Check className="h-3.5 w-3.5" aria-hidden="true" />
                               Copied!
@@ -583,46 +701,178 @@ export function CheckoutView({
                   </div>
                 )}
 
-                {paymentMethod === 'card' && (
-                  <div className="bg-[#050B14] border border-amber-500/30 rounded-xl p-4 space-y-2.5 text-xs">
+                {paymentMethod === 'bank-transfer' && bankTransferDetails && (
+                  <div className="bg-[#050B14] border border-emerald-500/30 rounded-xl p-4 sm:p-5 space-y-4 text-xs">
                     <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
-                        <ShieldAlert className="h-4 w-4 text-amber-300 shrink-0" aria-hidden="true" />
+                      <div className="flex items-center gap-2.5">
+                        <Building2 className="h-5 w-5 text-[#1E90FF] shrink-0" aria-hidden="true" />
                         <span className="text-sm font-semibold text-white">
-                          Card Payment Processing Unavailable
+                          Pay by Direct Bank Transfer
                         </span>
                       </div>
-                      <span className="text-[11px] font-mono uppercase tracking-wider text-amber-300 shrink-0">
-                        Disabled
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-emerald-300">
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        Active
                       </span>
                     </div>
+
                     <p className="text-slate-300 leading-relaxed">
-                      Card checkout is not currently available because an approved payment processor
-                      is not yet configured. To protect your security, this page does not collect
-                      or store card numbers, expiration dates, or security codes. Please select
-                      Bitcoin (BTC) above to proceed.
+                      Send{' '}
+                      <span className="font-mono font-semibold text-white">
+                        ${total.toFixed(2)}
+                      </span>{' '}
+                      via domestic or international bank transfer using the beneficiary account
+                      details below:
                     </p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="bg-[#0A1220] border border-white/15 rounded-xl p-3">
+                        <span className="block text-[11px] uppercase tracking-wider text-slate-400">
+                          Bank Name
+                        </span>
+                        <span
+                          data-testid="bank-name"
+                          className="mt-1 block text-xs sm:text-sm font-semibold text-white"
+                        >
+                          {bankTransferDetails.bankName}
+                        </span>
+                      </div>
+                      <div className="bg-[#0A1220] border border-white/15 rounded-xl p-3">
+                        <span className="block text-[11px] uppercase tracking-wider text-slate-400">
+                          Account Holder / Beneficiary
+                        </span>
+                        <span
+                          data-testid="bank-account-name"
+                          className="mt-1 block text-xs sm:text-sm font-semibold text-white"
+                        >
+                          {bankTransferDetails.accountName}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <span className="block text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                        Account Number / IBAN
+                      </span>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[#0A1220] border border-white/15 rounded-xl p-3">
+                        <code
+                          data-testid="bank-account-number"
+                          className="font-mono text-xs sm:text-sm text-emerald-300 break-all select-all"
+                        >
+                          {bankTransferDetails.accountNumber}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleCopyValue(
+                              'bank-account',
+                              bankTransferDetails.accountNumber,
+                              'account number'
+                            )
+                          }
+                          className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1673D6] hover:bg-[#1E90FF] text-white text-xs font-semibold shrink-0 transition-colors"
+                        >
+                          {copiedField === 'bank-account' ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              Copied!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                              Copy Account
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {bankTransferDetails.routingCode && (
+                      <div className="space-y-1.5">
+                        <span className="block text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                          Routing / SWIFT / BIC
+                        </span>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[#0A1220] border border-white/15 rounded-xl p-3">
+                          <code
+                            data-testid="bank-routing-code"
+                            className="font-mono text-xs sm:text-sm text-slate-100 break-all select-all"
+                          >
+                            {bankTransferDetails.routingCode}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyValue(
+                                'bank-routing',
+                                bankTransferDetails.routingCode || '',
+                                'routing / SWIFT code'
+                              )
+                            }
+                            className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#050B14] border border-white/15 hover:border-[#1E90FF] text-white text-xs font-semibold shrink-0 transition-colors"
+                          >
+                            {copiedField === 'bank-routing' ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                                Copied!
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                Copy Code
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {bankTransferDetails.instructions && (
+                      <div className="bg-[#0A1220] border border-white/15 rounded-xl p-3 space-y-1">
+                        <span className="block text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                          Transfer Instructions
+                        </span>
+                        <p className="text-slate-200 leading-relaxed whitespace-pre-line">
+                          {bankTransferDetails.instructions}
+                        </p>
+                      </div>
+                    )}
+
+                    <div>
+                      <label htmlFor="chk-bank-ref" className="block text-xs font-medium text-slate-200 mb-1.5">
+                        Bank Transfer Reference / Confirmation ID (Optional)
+                      </label>
+                      <input
+                        id="chk-bank-ref"
+                        type="text"
+                        maxLength={128}
+                        spellCheck={false}
+                        autoComplete="off"
+                        value={bankTransferRef}
+                        onChange={(e) => setBankTransferRef(e.target.value)}
+                        placeholder="Enter wire reference or transfer ID after sending (optional)"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono bg-[#0A1220] text-white placeholder:text-slate-500 rounded-lg border border-white/15 focus:outline-none focus:border-[#1E90FF]"
+                      />
+                    </div>
                   </div>
                 )}
 
-                {paymentMethod === 'bank-transfer' && (
+                {paymentMethod === 'bank-transfer' && !bankTransferDetails && (
                   <div className="bg-[#050B14] border border-amber-500/30 rounded-xl p-4 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
                         <Building2 className="h-4 w-4 text-amber-300 shrink-0" aria-hidden="true" />
                         <span className="text-sm font-semibold text-white">
-                          Bank Transfer Instructions Unavailable
+                          Bank Transfer Details Pending Setup
                         </span>
                       </div>
                       <span className="text-[11px] font-mono uppercase tracking-wider text-amber-300 shrink-0">
-                        Disabled
+                        Pending Setup
                       </span>
                     </div>
                     <p className="text-slate-300 leading-relaxed">
-                      Direct bank transfer and wire settlement are not currently available. No
-                      banking, routing, or account details are published here until an approved
-                      payment arrangement is configured. Please select Bitcoin (BTC) above to
-                      proceed.
+                      Direct bank transfer instructions have not yet been published by the store
+                      administrator. Please select Bitcoin (BTC) above to proceed with your order,
+                      or check back shortly.
                     </p>
                   </div>
                 )}
@@ -716,6 +966,21 @@ export function CheckoutView({
                       address is confirmed.
                     </p>
                   </>
+                ) : bankTransferDetails ? (
+                  <>
+                    <button
+                      type="submit"
+                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#1673D6] hover:bg-[#1E90FF] text-white text-xs sm:text-sm font-semibold shadow-lg shadow-[#1E90FF]/20 transition-colors whitespace-nowrap"
+                    >
+                      <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      Confirm Bank Transfer Order ·{' '}
+                      <span className="font-mono tabular-nums">${total.toFixed(2)}</span>
+                    </button>
+                    <p className="text-[11px] text-slate-400 leading-relaxed text-center">
+                      Orders remain pending until your bank transfer to {bankTransferDetails.bankName}{' '}
+                      is verified by our fulfillment desk.
+                    </p>
+                  </>
                 ) : (
                   <>
                     <button
@@ -725,12 +990,12 @@ export function CheckoutView({
                       className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-slate-700 text-slate-300 opacity-70 cursor-not-allowed text-xs sm:text-sm font-semibold whitespace-nowrap"
                     >
                       <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      Method Unavailable ·{' '}
+                      Bank Transfer Pending Setup ·{' '}
                       <span className="font-mono tabular-nums">${total.toFixed(2)}</span>
                     </button>
                     <p id="checkout-disabled-note" className="text-[11px] text-slate-400 leading-relaxed text-center">
-                      Select Bitcoin (BTC) to submit your order. Card and bank transfer remain
-                      disabled.
+                      Select Bitcoin (BTC) to submit your order now, or wait for Bank Transfer
+                      details to be published.
                     </p>
                   </>
                 )}

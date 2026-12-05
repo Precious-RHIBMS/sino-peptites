@@ -10,25 +10,25 @@ const TRUST_CARDS = [
   {
     title: 'Quality Tested',
     description:
-      'Every peptide lot undergoes independent RP-HPLC and ESI-MS purity screening (>99%) before dispatch.',
+      'Every peptide lot undergoes independent RP-HPLC and ESI-MS purity screening (>99%) prior to dispatch.',
     icon: FlaskConical,
   },
   {
     title: 'Documentation Included',
     description:
-      'A signed batch Certificate of Analysis and analytical dossier accompanies every physical order.',
+      'A signed batch Certificate of Analysis and analytical dossier accompany every shipment.',
     icon: FileCheck2,
   },
   {
     title: 'Checkout Security',
     description:
-      'Bitcoin (BTC) checkout is active with admin-managed receiver settlement; raw card and bank credentials are never collected.',
+      'Direct Bitcoin (BTC) and Bank Transfer checkout without storing customer banking credentials on the storefront.',
     icon: ShieldCheck,
   },
   {
     title: 'Tracked Delivery',
     description:
-      'Insured, temperature-buffered parcels dispatched within 24 hours with live carrier tracking.',
+      'Discreet, cold-chain-protected parcels dispatch within 24–48 hours with end-to-end carrier tracking.',
     icon: Truck,
   },
 ];

@@ -97,10 +97,10 @@ export function AboutPage({
                 Analytical Precision for Every Research Protocol
               </h1>
               <p className="mt-4 text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-                {brandName} supplies independently verified lyophilized peptides, coenzymes, and
+                {brandName} distributes independently verified lyophilized peptides, coenzymes, and
                 reconstitution diluents from our Portland fulfillment hub. Every synthesis lot is
                 quarantined for third-party RP-HPLC purity and LC-MS mass identity testing before
-                dispatch, with printed lot certificates enclosed in every parcel.
+                dispatch, with printed lot certificates enclosed.
               </p>
             </div>
 
@@ -124,7 +124,7 @@ export function AboutPage({
                 {
                   icon: Truck,
                   title: 'Tracked Dispatch',
-                  detail: 'Insured domestic & global',
+                  detail: '24–48h express courier delivery',
                 },
               ].map((item) => {
                 const Icon = item.icon;
@@ -232,8 +232,8 @@ export function AboutPage({
                 Need Assistance?
               </h2>
               <p className="mt-4 text-sm sm:text-base text-slate-300 leading-relaxed">
-                Our support team is available to help with product inquiries, order updates, shipping
-                information, and general questions. Contact us anytime using the options below.
+                Our team is available to help with product availability, batch certificates,
+                order updates, shipping information, and general inquiries.
               </p>
 
               <div className="mt-7 space-y-3.5 max-w-xs">

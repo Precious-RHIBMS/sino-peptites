@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  Building2,
   CheckCircle2,
   Loader2,
   RotateCcw,
@@ -13,6 +14,8 @@ import {
   isValidBtcAddress,
   normalizeBtcAddress,
   resolveBtcReceiverAddress,
+  sanitizeBankField,
+  validateBankTransferInput,
 } from '../../lib/paymentConfig';
 import { STORE_CONFIG } from '../../products.js';
 import { BitcoinIcon } from '../BitcoinIcon';
@@ -58,6 +61,11 @@ export function AdminSettingsPanel() {
     supportPhone: websiteSettings?.supportPhone ?? STORE_CONFIG.contact.phone,
     announcementEnabled: websiteSettings?.announcementEnabled ?? true,
     btcReceiverAddress: resolveBtcReceiverAddress(websiteSettings?.btcReceiverAddress),
+    bankName: sanitizeBankField(websiteSettings?.bankName, 120),
+    bankAccountName: sanitizeBankField(websiteSettings?.bankAccountName, 120),
+    bankAccountNumber: sanitizeBankField(websiteSettings?.bankAccountNumber, 64),
+    bankRoutingCode: sanitizeBankField(websiteSettings?.bankRoutingCode, 64),
+    bankTransferInstructions: sanitizeBankField(websiteSettings?.bankTransferInstructions, 500),
   };
 
   const [brandName, setBrandName] = useState(baseline.brandName);
@@ -66,6 +74,13 @@ export function AdminSettingsPanel() {
   const [supportPhone, setSupportPhone] = useState(baseline.supportPhone);
   const [announcementEnabled, setAnnouncementEnabled] = useState(baseline.announcementEnabled);
   const [btcReceiverAddress, setBtcReceiverAddress] = useState(baseline.btcReceiverAddress);
+  const [bankName, setBankName] = useState(baseline.bankName);
+  const [bankAccountName, setBankAccountName] = useState(baseline.bankAccountName);
+  const [bankAccountNumber, setBankAccountNumber] = useState(baseline.bankAccountNumber);
+  const [bankRoutingCode, setBankRoutingCode] = useState(baseline.bankRoutingCode);
+  const [bankTransferInstructions, setBankTransferInstructions] = useState(
+    baseline.bankTransferInstructions
+  );
 
   const [localError, setLocalError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -81,6 +96,11 @@ export function AdminSettingsPanel() {
     setSupportPhone(websiteSettings?.supportPhone ?? STORE_CONFIG.contact.phone);
     setAnnouncementEnabled(websiteSettings?.announcementEnabled ?? true);
     setBtcReceiverAddress(resolveBtcReceiverAddress(websiteSettings?.btcReceiverAddress));
+    setBankName(sanitizeBankField(websiteSettings?.bankName, 120));
+    setBankAccountName(sanitizeBankField(websiteSettings?.bankAccountName, 120));
+    setBankAccountNumber(sanitizeBankField(websiteSettings?.bankAccountNumber, 64));
+    setBankRoutingCode(sanitizeBankField(websiteSettings?.bankRoutingCode, 64));
+    setBankTransferInstructions(sanitizeBankField(websiteSettings?.bankTransferInstructions, 500));
   }, [websiteSettings]);
 
   const isDirty =
@@ -89,7 +109,20 @@ export function AdminSettingsPanel() {
     supportEmail !== baseline.supportEmail ||
     supportPhone !== baseline.supportPhone ||
     announcementEnabled !== baseline.announcementEnabled ||
-    normalizeBtcAddress(btcReceiverAddress) !== baseline.btcReceiverAddress;
+    normalizeBtcAddress(btcReceiverAddress) !== baseline.btcReceiverAddress ||
+    sanitizeBankField(bankName, 120) !== baseline.bankName ||
+    sanitizeBankField(bankAccountName, 120) !== baseline.bankAccountName ||
+    sanitizeBankField(bankAccountNumber, 64) !== baseline.bankAccountNumber ||
+    sanitizeBankField(bankRoutingCode, 64) !== baseline.bankRoutingCode ||
+    sanitizeBankField(bankTransferInstructions, 500) !== baseline.bankTransferInstructions;
+
+  const hasAnyBankDraft = Boolean(
+    bankName.trim() ||
+      bankAccountName.trim() ||
+      bankAccountNumber.trim() ||
+      bankRoutingCode.trim() ||
+      bankTransferInstructions.trim()
+  );
 
   const handleReset = () => {
     setBrandName(baseline.brandName);
@@ -98,6 +131,11 @@ export function AdminSettingsPanel() {
     setSupportPhone(baseline.supportPhone);
     setAnnouncementEnabled(baseline.announcementEnabled);
     setBtcReceiverAddress(baseline.btcReceiverAddress);
+    setBankName(baseline.bankName);
+    setBankAccountName(baseline.bankAccountName);
+    setBankAccountNumber(baseline.bankAccountNumber);
+    setBankRoutingCode(baseline.bankRoutingCode);
+    setBankTransferInstructions(baseline.bankTransferInstructions);
     setLocalError(null);
     setSuccessMessage(null);
     clearError();
@@ -138,6 +176,18 @@ export function AdminSettingsPanel() {
       return;
     }
 
+    const bankValidation = validateBankTransferInput({
+      bankName,
+      bankAccountName,
+      bankAccountNumber,
+      bankRoutingCode,
+      bankTransferInstructions,
+    });
+    if (bankValidation.error) {
+      setLocalError(bankValidation.error);
+      return;
+    }
+
     const ok = await updateWebsiteSettings({
       brandName: trimmedBrand,
       tagline: trimmedTagline,
@@ -145,12 +195,22 @@ export function AdminSettingsPanel() {
       supportPhone: trimmedPhone,
       announcementEnabled,
       btcReceiverAddress: normalizedBtc,
+      bankName: bankValidation.normalized.bankName,
+      bankAccountName: bankValidation.normalized.bankAccountName,
+      bankAccountNumber: bankValidation.normalized.bankAccountNumber,
+      bankRoutingCode: bankValidation.normalized.bankRoutingCode,
+      bankTransferInstructions: bankValidation.normalized.bankTransferInstructions,
     });
 
     if (ok) {
       setBtcReceiverAddress(normalizedBtc);
+      setBankName(bankValidation.normalized.bankName);
+      setBankAccountName(bankValidation.normalized.bankAccountName);
+      setBankAccountNumber(bankValidation.normalized.bankAccountNumber);
+      setBankRoutingCode(bankValidation.normalized.bankRoutingCode);
+      setBankTransferInstructions(bankValidation.normalized.bankTransferInstructions);
       setSuccessMessage(
-        'Website settings and BTC receiver address saved to Firestore (/settings/public) and refreshed across the storefront.'
+        'Website settings, BTC address, and Bank Transfer payment details saved to Firestore (/settings/public) and refreshed across the storefront.'
       );
     }
   };
@@ -168,8 +228,8 @@ export function AdminSettingsPanel() {
           Website Settings
         </h1>
         <p className="mt-1 text-xs sm:text-sm text-slate-400">
-          Edit public storefront branding, support contact channels, Bitcoin payment address, and
-          announcement bar visibility.
+          Edit public storefront branding, support contact channels, Bitcoin payment address, bank
+          transfer payment details, and announcement bar visibility.
         </p>
       </div>
 
@@ -367,6 +427,155 @@ export function AdminSettingsPanel() {
               Protected by Firestore security rules so only the verified administrator account (
               <span className="font-mono text-slate-300">embenohp@gmail.com</span>) can edit this
               address.
+            </p>
+          </div>
+
+          {/* Bank Transfer Payment Details — Admin Only */}
+          <div className="sm:col-span-2 bg-[#050B14] border border-white/10 rounded-xl p-4 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-white">
+                <Building2 className="h-4 w-4 text-[#1E90FF] shrink-0" aria-hidden="true" />
+                <span>Bank Transfer Payment Details</span>
+              </div>
+              <div className="flex items-center gap-2">
+                {hasAnyBankDraft && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBankName('');
+                      setBankAccountName('');
+                      setBankAccountNumber('');
+                      setBankRoutingCode('');
+                      setBankTransferInstructions('');
+                      setLocalError(null);
+                      setSuccessMessage(null);
+                    }}
+                    className="text-[11px] font-medium text-amber-300 hover:underline"
+                  >
+                    Clear Bank Details
+                  </button>
+                )}
+                <span className="px-2 py-0.5 rounded-md bg-[#1E90FF]/10 border border-[#1E90FF]/25 text-[10px] font-mono uppercase tracking-wider text-[#1E90FF]">
+                  Admin-Only Edit
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label htmlFor="admin-bank-name" className="block text-xs font-medium text-slate-200 mb-1.5">
+                  Bank Name
+                </label>
+                <input
+                  id="admin-bank-name"
+                  name="bankName"
+                  type="text"
+                  maxLength={120}
+                  value={bankName}
+                  onChange={(e) => {
+                    setBankName(e.target.value);
+                    setLocalError(null);
+                    setSuccessMessage(null);
+                  }}
+                  placeholder="e.g. Pacific Commercial Bank"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm bg-[#0A1220] text-white placeholder:text-slate-500 rounded-xl border border-white/15 focus:outline-none focus:border-[#1E90FF]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="admin-bank-account-name" className="block text-xs font-medium text-slate-200 mb-1.5">
+                  Account Holder / Beneficiary Name
+                </label>
+                <input
+                  id="admin-bank-account-name"
+                  name="bankAccountName"
+                  type="text"
+                  maxLength={120}
+                  value={bankAccountName}
+                  onChange={(e) => {
+                    setBankAccountName(e.target.value);
+                    setLocalError(null);
+                    setSuccessMessage(null);
+                  }}
+                  placeholder="e.g. SINO_PETTS Research Labs LLC"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm bg-[#0A1220] text-white placeholder:text-slate-500 rounded-xl border border-white/15 focus:outline-none focus:border-[#1E90FF]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="admin-bank-account-number" className="block text-xs font-medium text-slate-200 mb-1.5">
+                  Account Number / IBAN
+                </label>
+                <input
+                  id="admin-bank-account-number"
+                  name="bankAccountNumber"
+                  type="text"
+                  maxLength={64}
+                  spellCheck={false}
+                  autoComplete="off"
+                  value={bankAccountNumber}
+                  onChange={(e) => {
+                    setBankAccountNumber(e.target.value);
+                    setLocalError(null);
+                    setSuccessMessage(null);
+                  }}
+                  placeholder="e.g. 004829104821 or GB29 NWBK 6016 1331 9268 19"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono bg-[#0A1220] text-white placeholder:text-slate-500 rounded-xl border border-white/15 focus:outline-none focus:border-[#1E90FF]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="admin-bank-routing-code" className="block text-xs font-medium text-slate-200 mb-1.5">
+                  Routing / SWIFT / BIC (Optional)
+                </label>
+                <input
+                  id="admin-bank-routing-code"
+                  name="bankRoutingCode"
+                  type="text"
+                  maxLength={64}
+                  spellCheck={false}
+                  autoComplete="off"
+                  value={bankRoutingCode}
+                  onChange={(e) => {
+                    setBankRoutingCode(e.target.value);
+                    setLocalError(null);
+                    setSuccessMessage(null);
+                  }}
+                  placeholder="e.g. 121000358 / BOFAUS3N"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono bg-[#0A1220] text-white placeholder:text-slate-500 rounded-xl border border-white/15 focus:outline-none focus:border-[#1E90FF]"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="admin-bank-instructions"
+                  className="block text-xs font-medium text-slate-200 mb-1.5"
+                >
+                  Transfer / Reference Instructions (Optional)
+                </label>
+                <textarea
+                  id="admin-bank-instructions"
+                  name="bankTransferInstructions"
+                  rows={2}
+                  maxLength={500}
+                  value={bankTransferInstructions}
+                  onChange={(e) => {
+                    setBankTransferInstructions(e.target.value);
+                    setLocalError(null);
+                    setSuccessMessage(null);
+                  }}
+                  placeholder="e.g. Include your order email or reference ID in the wire/transfer memo."
+                  className="w-full px-3.5 py-2.5 text-base sm:text-sm bg-[#0A1220] text-white placeholder:text-slate-500 rounded-xl border border-white/15 focus:outline-none focus:border-[#1E90FF]"
+                />
+              </div>
+            </div>
+
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Displayed to customers selecting Bank Transfer at checkout. Leave all bank fields
+              blank to keep Bank Transfer in pending-setup state, or fill Bank Name, Account
+              Holder, and Account Number / IBAN to publish active instructions. Only{' '}
+              <span className="font-mono text-slate-300">embenohp@gmail.com</span> can save edits to{' '}
+              <span className="font-mono text-slate-300">/settings/public</span>.
             </p>
           </div>
         </div>

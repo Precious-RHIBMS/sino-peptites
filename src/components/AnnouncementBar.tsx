@@ -7,8 +7,8 @@ interface AnnouncementBarProps {
 }
 
 /**
- * Top announcement bar displaying shipping fee terms on the left
- * and Shipping / Privacy policy modal triggers on the right.
+ * Top announcement bar displaying flat-rate shipping & complimentary delivery threshold
+ * on the left and Shipping Policy / Privacy Policy modal triggers on the right.
  */
 export function AnnouncementBar({
   shippingFee,
@@ -18,21 +18,19 @@ export function AnnouncementBar({
   return (
     <div
       role="region"
-      aria-label="Shipping announcement and legal policies"
+      aria-label="Shipping rates and policies"
       className="bg-[#03070E] border-b border-white/10 text-slate-300 text-xs"
     >
       <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 min-h-[44px] sm:min-h-[36px] py-1 flex items-center justify-between gap-3">
         <p className="truncate font-medium">
-          Standard tracked shipping{' '}
-          <span className="text-white font-mono tabular-nums">${shippingFee.toFixed(2)}</span>
-          <span className="hidden sm:inline text-slate-400 mx-2" aria-hidden="true">
+          Tracked Worldwide Dispatch ·{' '}
+          <span className="font-mono text-[#1E90FF]">${shippingFee.toFixed(2)}</span>{' '}
+          <span className="hidden sm:inline text-slate-400 mx-1.5" aria-hidden="true">
             ·
           </span>
           <span className="hidden sm:inline">
-            Complimentary insured dispatch on orders over{' '}
-            <span className="text-[#1E90FF] font-mono tabular-nums">
-              ${freeThreshold.toFixed(0)}
-            </span>
+            Complimentary insured delivery over{' '}
+            <span className="text-white font-mono">${freeThreshold.toFixed(0)}</span>
           </span>
         </p>
 

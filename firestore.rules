@@ -123,6 +123,13 @@ service cloud.firestore {
         && address.matches('^(bc1[ac-hj-np-z02-9]{25,87}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$');
     }
 
+    function isValidBankText(value, minLen, maxLen) {
+      return value is string
+        && value.size() >= minLen
+        && value.size() <= maxLen
+        && !value.matches('^\\s*$');
+    }
+
     function isValidWebsiteSettings(data) {
       return data.keys().hasAll([
           'brandName',
@@ -140,6 +147,11 @@ service cloud.firestore {
           'supportPhone',
           'announcementEnabled',
           'btcReceiverAddress',
+          'bankName',
+          'bankAccountName',
+          'bankAccountNumber',
+          'bankRoutingCode',
+          'bankTransferInstructions',
           'updatedAt',
           'updatedBy'
         ])
@@ -161,6 +173,11 @@ service cloud.firestore {
         && !data.supportPhone.matches('^\\s*$')
         && data.announcementEnabled is bool
         && (!('btcReceiverAddress' in data) || isValidBtcAddress(data.btcReceiverAddress))
+        && (!('bankName' in data) || isValidBankText(data.bankName, 1, 120))
+        && (!('bankAccountName' in data) || isValidBankText(data.bankAccountName, 1, 120))
+        && (!('bankAccountNumber' in data) || isValidBankText(data.bankAccountNumber, 4, 64))
+        && (!('bankRoutingCode' in data) || (data.bankRoutingCode is string && data.bankRoutingCode.size() <= 64))
+        && (!('bankTransferInstructions' in data) || (data.bankTransferInstructions is string && data.bankTransferInstructions.size() <= 500))
         && data.updatedAt is timestamp
         && data.updatedBy is string && isValidId(data.updatedBy);
     }
@@ -307,6 +324,11 @@ service cloud.firestore {
           'supportPhone',
           'announcementEnabled',
           'btcReceiverAddress',
+          'bankName',
+          'bankAccountName',
+          'bankAccountNumber',
+          'bankRoutingCode',
+          'bankTransferInstructions',
           'updatedAt',
           'updatedBy'
         ]);

@@ -1,4 +1,4 @@
-import { Building2, CreditCard, Globe, Mail, MapPin, Phone } from 'lucide-react';
+import { Building2, Globe, Mail, MapPin, Phone } from 'lucide-react';
 import { PolicyType } from '../types';
 import { BitcoinIcon } from './BitcoinIcon';
 
@@ -10,6 +10,7 @@ interface FooterProps {
     address: string;
     hours: string;
   };
+  bankTransferEnabled?: boolean;
   onOpenPolicy: (policy: PolicyType) => void;
   onOpenAbout: () => void;
   onNavigateSection: (sectionId: string) => void;
@@ -22,6 +23,7 @@ interface FooterProps {
 export function Footer({
   brandName,
   contact,
+  bankTransferEnabled = false,
   onOpenPolicy,
   onOpenAbout,
   onNavigateSection,
@@ -33,24 +35,7 @@ export function Footer({
         id="payment-options"
         className="border-b border-white/10 bg-[#050B14] py-12 scroll-mt-20"
       >
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="bg-[#0A1220] border border-white/10 rounded-xl p-5 flex items-start gap-4">
-            <div className="h-10 w-10 rounded-lg bg-[#1E90FF]/10 border border-[#1E90FF]/20 flex items-center justify-center shrink-0">
-              <CreditCard className="h-5 w-5 text-[#1E90FF]" aria-hidden="true" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-serif text-base font-bold text-white">Credit &amp; Debit Cards</h3>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-amber-300">
-                  Unavailable
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-slate-400 leading-relaxed">
-                Card payment processing is not currently available until an approved processor is configured.
-              </p>
-            </div>
-          </div>
-
+        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-2 gap-5">
           <div className="bg-[#0A1220] border border-white/10 rounded-xl p-5 flex items-start gap-4">
             <div className="h-10 w-10 rounded-lg bg-[#1E90FF]/10 border border-[#1E90FF]/20 flex items-center justify-center shrink-0">
               <Building2 className="h-5 w-5 text-[#1E90FF]" aria-hidden="true" />
@@ -58,12 +43,18 @@ export function Footer({
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-serif text-base font-bold text-white">Direct Bank Transfer</h3>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-amber-300">
-                  Unavailable
+                <span
+                  className={`text-[10px] font-mono uppercase tracking-wider ${
+                    bankTransferEnabled ? 'text-emerald-400' : 'text-amber-300'
+                  }`}
+                >
+                  {bankTransferEnabled ? 'Enabled' : 'Pending Setup'}
                 </span>
               </div>
               <p className="mt-1 text-xs text-slate-400 leading-relaxed">
-                Bank transfer instructions are unavailable until an approved payment arrangement is configured.
+                {bankTransferEnabled
+                  ? 'Direct bank transfer and wire settlement instructions are published at checkout for verified laboratory orders.'
+                  : 'Direct bank transfer instructions will appear at checkout once configured by the store administrator.'}
               </p>
             </div>
           </div>
@@ -80,7 +71,7 @@ export function Footer({
                 </span>
               </div>
               <p className="mt-1 text-xs text-slate-400 leading-relaxed">
-                Direct Bitcoin (BTC) settlement is enabled at checkout using our verified storefront receiver address.
+                Direct Bitcoin (BTC) settlement is enabled at checkout for rapid verification and batch dispatch.
               </p>
             </div>
           </div>
